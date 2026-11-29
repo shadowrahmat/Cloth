@@ -8,6 +8,9 @@ use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\SiteSetting;
+use App\Services\StoreMailer;
+use App\Support\EmailTemplateDefaults;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -23,9 +26,9 @@ class OrderController extends Controller
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
-                  ->orWhere('customer_name', 'like', "%{$search}%")
-                  ->orWhere('customer_email', 'like', "%{$search}%")
-                  ->orWhere('customer_phone', 'like', "%{$search}%");
+                    ->orWhere('customer_name', 'like', "%{$search}%")
+                    ->orWhere('customer_email', 'like', "%{$search}%")
+                    ->orWhere('customer_phone', 'like', "%{$search}%");
             });
         }
 
@@ -58,7 +61,7 @@ class OrderController extends Controller
     public function show(string|int $id): JsonResponse
     {
         $order = Order::with(['items.product', 'items.variant', 'user', 'payments'])->find($id);
-        if (!$order) {
+        if (! $order) {
             return response()->json(['success' => false, 'message' => 'Order not found'], 404);
         }
 
@@ -71,7 +74,7 @@ class OrderController extends Controller
     public function updateStatus(Request $request, string|int $id): JsonResponse
     {
         $order = Order::with('items')->find($id);
-        if (!$order) {
+        if (! $order) {
             return response()->json(['success' => false, 'message' => 'Order not found'], 404);
         }
 
@@ -88,16 +91,34 @@ class OrderController extends Controller
             $newOrderStatus = $validated['order_status'] ?? $oldOrderStatus;
 
             // If changing to cancelled or refunded from an active order, restore inventory
-            if (in_array($newOrderStatus, ['cancelled', 'refunded']) && !in_array($oldOrderStatus, ['cancelled', 'refunded'])) {
+            if (in_array($newOrderStatus, ['cancelled', 'refunded']) && ! in_array($oldOrderStatus, ['cancelled', 'refunded'])) {
                 foreach ($order->items as $item) {
-                    if ($item->product_id) {
+                    if ($item->variant_id) {
+                        $variant = ProductVariant::find($item->variant_id);
+                        if ($variant) {
+                            $prev = $variant->stock;
+                            $variant->increment('stock', $item->quantity);
+                            InventoryMovement::create([
+                                'product_id' => $item->product_id,
+                                'variant_id' => $item->variant_id,
+                                'type' => 'order_cancel',
+                                'quantity' => $item->quantity,
+                                'previous_stock' => $prev,
+                                'current_stock' => $prev + $item->quantity,
+                                'reference_type' => 'Order',
+                                'reference_id' => (string) $order->id,
+                                'notes' => "Restored variant stock due to order cancel (#{$order->order_number})",
+                                'created_by' => $request->user()?->id,
+                            ]);
+                        }
+                    } elseif ($item->product_id) {
                         $product = Product::find($item->product_id);
                         if ($product) {
                             $prev = $product->stock;
                             $product->increment('stock', $item->quantity);
                             InventoryMovement::create([
                                 'product_id' => $product->id,
-                                'variant_id' => $item->variant_id,
+                                'variant_id' => null,
                                 'type' => 'order_cancel',
                                 'quantity' => $item->quantity,
                                 'previous_stock' => $prev,
@@ -107,12 +128,6 @@ class OrderController extends Controller
                                 'notes' => "Restored stock due to order cancel (#{$order->order_number})",
                                 'created_by' => $request->user()?->id,
                             ]);
-                        }
-                    }
-                    if ($item->variant_id) {
-                        $variant = ProductVariant::find($item->variant_id);
-                        if ($variant) {
-                            $variant->increment('stock', $item->quantity);
                         }
                     }
                 }
@@ -133,9 +148,9 @@ class OrderController extends Controller
             DB::commit();
 
             // Tell the customer (confirmed / shipped / delivered / cancelled) unless the admin unticked it.
-            $template = \App\Support\EmailTemplateDefaults::STATUS_TEMPLATES[$newOrderStatus] ?? null;
+            $template = EmailTemplateDefaults::STATUS_TEMPLATES[$newOrderStatus] ?? null;
             if ($template && $newOrderStatus !== $oldOrderStatus && $request->boolean('notify_customer', true)) {
-                \App\Services\StoreMailer::afterResponse($template, $order->id);
+                StoreMailer::afterResponse($template, $order->id);
             }
 
             return response()->json([
@@ -145,9 +160,10 @@ class OrderController extends Controller
             ]);
         } catch (Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to update order: ' . $e->getMessage(),
+                'message' => 'Failed to update order: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -155,7 +171,7 @@ class OrderController extends Controller
     public function downloadInvoice(Request $request, string|int $id)
     {
         $order = Order::with(['items', 'user', 'payments'])->find($id);
-        if (!$order) {
+        if (! $order) {
             return response()->json(['success' => false, 'message' => 'Order not found'], 404);
         }
 
@@ -171,10 +187,11 @@ class OrderController extends Controller
 
         return $pdf->download($fileName);
     }
+
     /** Seller details printed on invoices (Settings → Invoice). PDF fonts are Latin-only, so these are kept in English. */
     public static function invoiceShop(): array
     {
-        $s = \App\Models\SiteSetting::whereIn('key', ['invoice_business_name', 'invoice_address', 'invoice_phone', 'invoice_email', 'vat_bin_number', 'invoice_prefix', 'invoice_note'])->pluck('value', 'key');
+        $s = SiteSetting::whereIn('key', ['invoice_business_name', 'invoice_address', 'invoice_phone', 'invoice_email', 'vat_bin_number', 'invoice_prefix', 'invoice_note'])->pluck('value', 'key');
         $pick = fn (string $k, string $default) => trim((string) ($s[$k] ?? '')) !== '' ? trim((string) $s[$k]) : $default;
 
         return [

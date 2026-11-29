@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\Role;
 use App\Models\User;
-use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
@@ -20,8 +18,8 @@ class UserController extends Controller
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
             });
         }
 
@@ -46,10 +44,14 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $passwordRule = $request->input('role') === 'admin'
+            ? ['string', Password::min(12)]
+            : ['string', Password::defaults()];
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users',
-            'password' => 'required|string|min:6',
+            'password' => array_merge(['required'], $passwordRule),
             'role' => 'required|in:admin,manager,customer',
             'phone' => 'nullable|string|max:30',
             'is_active' => 'nullable|boolean',
@@ -65,7 +67,7 @@ class UserController extends Controller
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
-        if (!empty($validated['role_ids'])) {
+        if (! empty($validated['role_ids'])) {
             $user->roles()->sync($validated['role_ids']);
         }
 
@@ -88,8 +90,8 @@ class UserController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $user = User::with(['roles.permissions', 'addresses', 'orders' => fn($q) => $q->latest()->take(5)])->find($id);
-        if (!$user) {
+        $user = User::with(['roles.permissions', 'addresses', 'orders' => fn ($q) => $q->latest()->take(5)])->find($id);
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 
@@ -102,14 +104,18 @@ class UserController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $user = User::find($id);
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 
+        $passwordRule = ($request->input('role') === 'admin' || $user->isAdmin())
+            ? ['string', Password::min(12)]
+            : ['string', Password::defaults()];
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:users,email,' . $id,
-            'password' => 'nullable|string|min:6',
+            'email' => 'required|email|max:255|unique:users,email,'.$id,
+            'password' => array_merge(['nullable'], $passwordRule),
             'role' => 'required|in:admin,manager,customer',
             'phone' => 'nullable|string|max:30',
             'is_active' => 'nullable|boolean',
@@ -123,7 +129,7 @@ class UserController extends Controller
         if (isset($validated['is_active'])) {
             $user->is_active = (bool) $validated['is_active'];
         }
-        if (!empty($validated['password'])) {
+        if (! empty($validated['password'])) {
             $user->password = $validated['password'];
         }
         $user->save();
@@ -155,7 +161,7 @@ class UserController extends Controller
     public function destroy(Request $request, int $id): JsonResponse
     {
         $user = User::find($id);
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 

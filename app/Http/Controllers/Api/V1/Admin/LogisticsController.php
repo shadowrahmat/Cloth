@@ -7,7 +7,6 @@ use App\Models\Order;
 use App\Models\Shipment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 
 class LogisticsController extends Controller
 {
@@ -25,9 +24,9 @@ class LogisticsController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('consignment_id', 'like', "%{$search}%")
-                  ->orWhere('tracking_code', 'like', "%{$search}%")
-                  ->orWhere('recipient_name', 'like', "%{$search}%")
-                  ->orWhere('recipient_phone', 'like', "%{$search}%");
+                    ->orWhere('tracking_code', 'like', "%{$search}%")
+                    ->orWhere('recipient_name', 'like', "%{$search}%")
+                    ->orWhere('recipient_phone', 'like', "%{$search}%");
             });
         }
 
@@ -53,8 +52,8 @@ class LogisticsController extends Controller
         $order = Order::findOrFail($validated['order_id']);
 
         // Generate consignment tracking reference
-        $consignmentId = 'SF-' . strtoupper(substr(uniqid(), -8));
-        $trackingCode = 'TRK-' . rand(10000000, 99999999);
+        $consignmentId = 'SF-'.strtoupper(substr(uniqid(), -8));
+        $trackingCode = 'TRK-'.rand(10000000, 99999999);
 
         $shipment = Shipment::create([
             'order_id' => $order->id,
@@ -68,7 +67,8 @@ class LogisticsController extends Controller
             'cod_amount' => $validated['cod_amount'],
             'courier_response' => [
                 'status' => 200,
-                'message' => 'Consignment created successfully via Steadfast Logistics API',
+                'mode' => 'simulated',
+                'message' => 'Simulated consignment created (Steadfast live integration pending credentials)',
                 'consignment_id' => $consignmentId,
                 'tracking_code' => $trackingCode,
             ],
@@ -84,7 +84,7 @@ class LogisticsController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Courier consignment created and tracking generated.',
+            'message' => 'Courier consignment created (simulated mode).',
             'data' => $shipment,
         ], 201);
     }

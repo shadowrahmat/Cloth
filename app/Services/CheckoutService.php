@@ -154,26 +154,40 @@ class CheckoutService
                     'image' => $variant?->image ?: $product->featured_image,
                 ]);
 
-                // Decrement inventory
+                // Decrement inventory: if variant line, decrement variant stock only; otherwise product stock
                 if ($product->track_inventory) {
-                    $prevProductStock = $product->stock;
-                    $product->decrement('stock', $item->quantity);
-
-                    InventoryMovement::create([
-                        'product_id' => $product->id,
-                        'variant_id' => $item->variant_id,
-                        'type' => 'order_sale',
-                        'quantity' => -$item->quantity,
-                        'previous_stock' => $prevProductStock,
-                        'current_stock' => $prevProductStock - $item->quantity,
-                        'reference_type' => 'Order',
-                        'reference_id' => (string) $order->id,
-                        'notes' => "Sale from Order #{$order->order_number}",
-                        'created_by' => $userId,
-                    ]);
-
                     if ($variant) {
+                        $prevVariantStock = $variant->stock;
                         $variant->decrement('stock', $item->quantity);
+
+                        InventoryMovement::create([
+                            'product_id' => $product->id,
+                            'variant_id' => $item->variant_id,
+                            'type' => 'order_sale',
+                            'quantity' => -$item->quantity,
+                            'previous_stock' => $prevVariantStock,
+                            'current_stock' => $prevVariantStock - $item->quantity,
+                            'reference_type' => 'Order',
+                            'reference_id' => (string) $order->id,
+                            'notes' => "Sale of variant from Order #{$order->order_number}",
+                            'created_by' => $userId,
+                        ]);
+                    } else {
+                        $prevProductStock = $product->stock;
+                        $product->decrement('stock', $item->quantity);
+
+                        InventoryMovement::create([
+                            'product_id' => $product->id,
+                            'variant_id' => null,
+                            'type' => 'order_sale',
+                            'quantity' => -$item->quantity,
+                            'previous_stock' => $prevProductStock,
+                            'current_stock' => $prevProductStock - $item->quantity,
+                            'reference_type' => 'Order',
+                            'reference_id' => (string) $order->id,
+                            'notes' => "Sale of product from Order #{$order->order_number}",
+                            'created_by' => $userId,
+                        ]);
                     }
                 }
             }

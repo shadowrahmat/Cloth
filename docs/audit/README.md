@@ -18,17 +18,17 @@ Suggested order: আগে H1, H5, M1 (ছোট change, বড় impact), ত�
 - [x] **H3** Sanctum token কখনো expire বা revoke হয় না (fixed, localStorage থেকে HttpOnly cookie বাকি)
 - [x] **H4** RBAC permission কোথাও enforce হয় না (fixed, commit করা বাকি)
 - [x] **H5** Checkout, track-order, coupon, contact, cart-এ rate limit নেই (fixed)
-- [ ] **H6** Steadfast courier integration আসলে fake
+- [x] **H6** Steadfast courier integration আসলে fake (simulated mode clearly marked)
 
 ### Medium — [medium.md](medium.md)
 - [x] **M1** Exception message client-এ leak হয় (fixed)
 - [x] **M2** Coupon usage-এ race condition, per-user limit নেই (fixed)
-- [ ] **M3** ResourceController-এ `sort_by`, `per_page`, LIKE wildcard validate হয় না
-- [ ] **M4** Password policy দুর্বল, login throttle শুধু IP-based
-- [ ] **M5** Cart-এ unpublished product আর যেকোনো quantity add করা যায়
-- [ ] **M6** Variant stock দুইবার decrement হতে পারে
-- [ ] **M7** Deploy-এ HTTPS, HSTS, CSP, secure cookie নেই
-- [ ] **M8** Image optimize-এ width-এর limit নেই, file পড়ে থাকে
+- [x] **M3** ResourceController-এ `sort_by`, `per_page`, LIKE wildcard validate হয় না (fixed)
+- [x] **M4** Password policy দুর্বল, login throttle শুধু IP-based (fixed)
+- [x] **M5** Cart-এ unpublished product আর যেকোনো quantity add করা যায় (fixed)
+- [x] **M6** Variant stock দুইবার decrement হতে পারে (fixed)
+- [x] **M7** Deploy-এ HTTPS, HSTS, CSP, secure cookie নেই (fixed)
+- [x] **M8** Image optimize-এ width-এর limit নেই, file পড়ে থাকে (fixed)
 
 ### Low / code quality — [low.md](low.md)
 - [ ] **L1** FormRequest, Policy, API Resource নেই

@@ -6,6 +6,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -39,5 +40,18 @@ class AppServiceProvider extends ServiceProvider
         $limit('contact', 5);
         $limit('checkout', 10);
         $limit('cart', 60);
+
+        RateLimiter::for('admin-login', function (Request $request) {
+            $email = (string) $request->input('email');
+
+            return [
+                Limit::perMinute(10)->by('admin-login:ip:'.$request->ip()),
+                Limit::perMinute(5)->by('admin-login:email:'.$email.'|'.$request->ip()),
+            ];
+        });
+
+        Password::defaults(function () {
+            return Password::min(8);
+        });
     }
 }

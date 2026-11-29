@@ -29,9 +29,9 @@ class CartController extends Controller
         $request->validate([
             'product_id' => 'required|exists:products,id',
             'variant_id' => 'nullable|exists:product_variants,id',
-            'quantity' => 'nullable|integer|min:1',
-            'color' => 'nullable|string',
-            'size' => 'nullable|string',
+            'quantity' => 'nullable|integer|min:1|max:50',
+            'color' => 'nullable|string|max:50',
+            'size' => 'nullable|string|max:50',
         ]);
 
         $cart = $this->cartService->getOrCreateCart($request);
@@ -64,7 +64,7 @@ class CartController extends Controller
     public function updateQuantity(Request $request, int $itemId): JsonResponse
     {
         $request->validate([
-            'quantity' => 'required|integer|min:0',
+            'quantity' => 'required|integer|min:0|max:50',
         ]);
 
         $cart = $this->cartService->getOrCreateCart($request);

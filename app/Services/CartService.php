@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Exceptions\BusinessException;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Support\GuestSession;
-use Exception;
 use Illuminate\Http\Request;
 
 class CartService
@@ -19,17 +19,18 @@ class CartService
 
         if ($userId) {
             $cart = Cart::where('user_id', $userId)->first();
-            if (!$cart) {
+            if (! $cart) {
                 $cart = Cart::create([
                     'user_id' => $userId,
                     'session_id' => $sessionId,
                 ]);
             }
+
             return $cart;
         }
 
         $cart = Cart::where('session_id', $sessionId)->first();
-        if (!$cart) {
+        if (! $cart) {
             $cart = Cart::create([
                 'session_id' => $sessionId,
             ]);
@@ -95,18 +96,29 @@ class CartService
 
     public function addItem(Cart $cart, int $productId, ?int $variantId = null, int $quantity = 1, ?string $color = null, ?string $size = null): CartItem
     {
-        $product = Product::findOrFail($productId);
+        $product = Product::where('id', $productId)->where('status', 'published')->first();
+        if (! $product) {
+            throw new BusinessException('Product is unavailable or has not been published yet.');
+        }
 
         $variant = null;
 
         if ($variantId) {
-            $variant = ProductVariant::where('product_id', $productId)->findOrFail($variantId);
-            if (!$color && $variant->color) {
+            $variant = ProductVariant::where('product_id', $productId)->where('id', $variantId)->first();
+            if (! $variant || ! $variant->is_active) {
+                throw new BusinessException('The selected product option is inactive or unavailable.');
+            }
+            if (! $color && $variant->color) {
                 $color = $variant->color;
             }
-            if (!$size && $variant->size) {
+            if (! $size && $variant->size) {
                 $size = $variant->size;
             }
+        }
+
+        $availableStock = $variant ? $variant->stock : $product->stock;
+        if ($product->track_inventory && $availableStock < $quantity) {
+            throw new BusinessException("Insufficient stock available for '{$product->name}' (Requested: {$quantity}, In stock: {$availableStock}).");
         }
 
         $price = $this->currentPrice($product, $variant);
@@ -120,7 +132,12 @@ class CartService
             ->first();
 
         if ($existing) {
+            $newQuantity = $existing->quantity + $quantity;
+            if ($product->track_inventory && $availableStock < $newQuantity) {
+                throw new BusinessException("Cannot add more units. Total in bag ({$newQuantity}) exceeds available stock ({$availableStock}).");
+            }
             $existing->increment('quantity', $quantity);
+
             return $existing->fresh();
         }
 
@@ -137,16 +154,28 @@ class CartService
     public function updateQuantity(Cart $cart, int $itemId, int $quantity): ?CartItem
     {
         $item = $cart->items()->find($itemId);
-        if (!$item) {
+        if (! $item) {
             return null;
         }
 
         if ($quantity <= 0) {
             $item->delete();
+
             return null;
         }
 
+        $product = $item->product ?: Product::find($item->product_id);
+        $variant = $item->variant ?: ($item->variant_id ? ProductVariant::find($item->variant_id) : null);
+
+        if ($product && $product->track_inventory) {
+            $availableStock = $variant ? $variant->stock : $product->stock;
+            if ($availableStock < $quantity) {
+                throw new BusinessException("Cannot set quantity to {$quantity}. Only {$availableStock} units available in stock.");
+            }
+        }
+
         $item->update(['quantity' => $quantity]);
+
         return $item->fresh();
     }
 

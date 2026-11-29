@@ -40,7 +40,7 @@ class AdminAccessTest extends TestCase
 
     public function test_deactivated_admin_is_rejected(): void
     {
-        $admin = User::where('role', 'admin')->first();
+        $admin = User::where('role', 'admin')->first() ?: User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $admin->is_active = false;
         $admin->save();
 
@@ -49,7 +49,7 @@ class AdminAccessTest extends TestCase
 
     public function test_active_admin_can_reach_admin_api(): void
     {
-        $admin = User::where('role', 'admin')->first();
+        $admin = User::where('role', 'admin')->first() ?: User::factory()->create(['role' => 'admin', 'is_active' => true]);
 
         $this->actingAs($admin, 'sanctum')->getJson('/api/v1/admin/dashboard')->assertStatus(200);
     }

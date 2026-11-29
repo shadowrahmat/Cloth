@@ -111,7 +111,7 @@ Route::prefix('v1')->group(function () {
     // Admin API: /api/v1/admin
     // -------------------------------------------------------------
     Route::prefix('admin')->group(function () {
-        Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:5,1');
+        Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:admin-login');
 
         // Every route below needs a signed-in admin or manager (`admin`), and then the
         // role permission for its module (`permission:`). With a module name the action

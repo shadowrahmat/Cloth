@@ -177,6 +177,13 @@ class MediaController extends Controller
             Storage::disk($media->disk)->delete($media->path);
         }
 
+        // Also clean up any optimized webp version if present
+        $webpName = pathinfo($media->file_name, PATHINFO_FILENAME).'-opt.webp';
+        $webpRelativePath = 'uploads/optimized/'.$webpName;
+        if (Storage::disk($media->disk)->exists($webpRelativePath)) {
+            Storage::disk($media->disk)->delete($webpRelativePath);
+        }
+
         $media->delete();
 
         ActivityLog::create([
@@ -197,6 +204,10 @@ class MediaController extends Controller
 
     public function optimize(Request $request, int $id): JsonResponse
     {
+        $request->validate([
+            'width' => 'nullable|integer|min:100|max:3840',
+        ]);
+
         $media = MediaFile::find($id);
         if (! $media) {
             return response()->json(['success' => false, 'message' => 'Media file not found'], 404);

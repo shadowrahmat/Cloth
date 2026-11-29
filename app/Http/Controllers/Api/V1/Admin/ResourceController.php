@@ -78,9 +78,10 @@ class ResourceController extends Controller
         if ($search = $request->input('search')) {
             $searchable = $config['searchable'] ?? [];
             if (! empty($searchable)) {
-                $query->where(function ($q) use ($searchable, $search) {
+                $escapedSearch = addcslashes($search, '%_\\');
+                $query->where(function ($q) use ($searchable, $escapedSearch) {
                     foreach ($searchable as $field) {
-                        $q->orWhere($field, 'like', "%{$search}%");
+                        $q->orWhere($field, 'like', "%{$escapedSearch}%");
                     }
                 });
             }
@@ -99,10 +100,17 @@ class ResourceController extends Controller
             }
         }
 
-        // Sorting
+        // Sorting with whitelist check
         $sortBy = $request->input('sort_by');
         $sortDirection = strtolower($request->input('sort_direction', 'asc')) === 'desc' ? 'desc' : 'asc';
-        if ($sortBy) {
+
+        $allowedSorts = array_merge(
+            ['id', 'created_at', 'updated_at'],
+            array_keys($config['rules'] ?? []),
+            $config['searchable'] ?? []
+        );
+
+        if ($sortBy && in_array($sortBy, $allowedSorts, true)) {
             $query->orderBy($sortBy, $sortDirection);
         } elseif (! empty($config['order_by'])) {
             foreach ($config['order_by'] as $col => $dir) {
@@ -112,19 +120,9 @@ class ResourceController extends Controller
             $query->latest();
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        if ($perPage === -1) {
-            $items = $query->get();
-
-            return response()->json([
-                'success' => true,
-                'data' => $items,
-                'config' => [
-                    'label' => $config['label'],
-                    'singular' => $config['singular'],
-                ],
-            ]);
-        }
+        // Limit per_page (min 1, max 100, default 15)
+        $rawPerPage = (int) $request->input('per_page', 15);
+        $perPage = ($rawPerPage === -1) ? 100 : max(1, min(100, $rawPerPage));
 
         $paginated = $query->paginate($perPage);
 
