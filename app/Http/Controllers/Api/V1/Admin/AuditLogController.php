@@ -14,7 +14,7 @@ class AuditLogController extends Controller
         $action = $request->query('action');
         $search = $request->query('search');
 
-        $query = ActivityLog::with('user');
+        $query = ActivityLog::with('user:id,name,email');
 
         if ($action) {
             $query->where('action', $action);
@@ -32,11 +32,16 @@ class AuditLogController extends Controller
             });
         }
 
-        $logs = $query->latest()->paginate(20);
+        if ($userId = $request->query('user_id')) {
+            $query->where('user_id', $userId);
+        }
+
+        $logs = $query->latest()->paginate(30);
 
         return response()->json([
             'success' => true,
             'data' => $logs,
+            'actions' => ActivityLog::query()->distinct()->orderBy('action')->pluck('action'),
         ]);
     }
 }

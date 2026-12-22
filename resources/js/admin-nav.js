@@ -2,7 +2,7 @@
 // The sidebar, header breadcrumb and command palette (Ctrl+K) all read from here,
 // so adding a page means adding one entry below.
 import {
-  LayoutDashboard, ChartColumn, TrendingUp, FolderTree, Shirt, Package, Star, Image,
+  LayoutDashboard, ChartColumn, FolderTree, Layers, Tag, Shirt, Package, Star, Image,
   ShoppingBag, Truck, Users, RotateCcw, TicketPercent, LayoutTemplate, MessageSquare,
   FileText, Newspaper, Settings, UserCog, ShieldCheck, ScrollText, Palette, Banknote, Mail, Quote, Instagram, Send,
 } from 'lucide-vue-next';
@@ -25,32 +25,39 @@ export const navGroups = [
     label: 'ওভারভিউ',
     items: [
       { label: 'ড্যাশবোর্ড', hint: 'Dashboard', to: '/admin', icon: LayoutDashboard, exact: true, keywords: 'home overview summary' },
-      { label: 'বিক্রয় রিপোর্ট', hint: 'Reports', to: '/admin/reports', icon: ChartColumn, exact: true, permission: 'view_orders', keywords: 'report finance revenue' },
-      { label: 'সেলস অ্যানালাইসিস', hint: 'Sales Analysis', to: '/admin/reports/sales', icon: TrendingUp, permission: 'view_orders', keywords: 'chart trend' },
+      { label: 'বিক্রয় রিপোর্ট', hint: 'Reports', to: '/admin/reports', icon: ChartColumn, exact: true, permission: 'view_orders', keywords: 'report finance revenue sales analysis chart trend' },
     ],
   },
   {
     key: 'orders',
-    label: 'অর্ডার ও গ্রাহক',
+    label: 'অর্ডার ও ডেলিভারি',
     items: [
       { label: 'অর্ডার', hint: 'Orders', to: '/admin/orders', icon: ShoppingBag, badge: 'pending_orders', badgeTone: 'warn', permission: 'view_orders', keywords: 'order checkout fulfilment invoice' },
+      { label: 'কুরিয়ার (Steadfast)', hint: 'Courier', to: '/admin/logistics', icon: Truck, permission: 'view_orders', keywords: 'steadfast courier shipment delivery parcel কুরিয়ার' },
       { label: 'রিটার্ন ও এক্সচেঞ্জ', hint: 'Returns', to: '/admin/returns', icon: RotateCcw, badge: 'pending_returns', badgeTone: 'danger', permission: 'view_orders', keywords: 'refund exchange rma' },
-      { label: 'কুরিয়ার ও ডেলিভারি', hint: 'Logistics', to: '/admin/logistics', icon: Truck, permission: 'view_orders', keywords: 'steadfast courier shipment delivery' },
       { label: 'ডেলিভারি চার্জ', hint: 'Delivery charges', to: '/admin/delivery-charges', icon: Banknote, permission: 'manage_shipping', keywords: 'shipping rate fee dhaka free delivery' },
-      { label: 'গ্রাহক', hint: 'Customers', to: '/admin/customers', icon: Users, permission: 'view_customers', keywords: 'client buyer' },
-      { label: 'নিউজলেটার সাবস্ক্রাইবার', hint: 'Subscribers', to: '/admin/resources/newsletter-subscribers', icon: Send, permission: 'view_customers', keywords: 'newsletter subscriber email list mailchimp নিউজলেটার' },
-      { label: 'মেসেজ', hint: 'Messages', to: '/admin/messages', icon: MessageSquare, badge: 'new_inquiries', badgeTone: 'info', permission: 'view_customers', keywords: 'contact inquiry inbox' },
     ],
   },
   {
     key: 'catalog',
-    label: 'পণ্য ও স্টক',
+    label: 'পণ্য',
     items: [
       { label: 'পণ্য', hint: 'Products', to: '/admin/products', icon: Shirt, badge: 'total_products', permission: 'view_products', keywords: 'product item garment catalog' },
       { label: 'ক্যাটাগরি', hint: 'Categories', to: '/admin/categories', icon: FolderTree, badge: 'total_categories', permission: 'view_categories', keywords: 'category taxonomy' },
-      { label: 'স্টক ও ইনভেন্টরি', hint: 'Inventory', to: '/admin/inventory', icon: Package, badge: 'low_stock', badgeTone: 'warn', permission: 'view_inventory', keywords: 'stock quantity low' },
+      { label: 'স্টক', hint: 'Inventory', to: '/admin/inventory', icon: Package, badge: 'low_stock', badgeTone: 'warn', permission: 'view_inventory', keywords: 'stock quantity low inventory ইনভেন্টরি' },
+      { label: 'কালেকশন', hint: 'Collections', to: '/admin/resources/collections', icon: Layers, permission: 'view_products', keywords: 'collection eid summer season' },
+      { label: 'ব্র্যান্ড', hint: 'Brands', to: '/admin/resources/brands', icon: Tag, permission: 'view_products', sidebar: false, keywords: 'brand label' },
+    ],
+  },
+  {
+    key: 'customers',
+    label: 'গ্রাহক ও মার্কেটিং',
+    items: [
+      { label: 'গ্রাহক', hint: 'Customers', to: '/admin/customers', icon: Users, permission: 'view_customers', keywords: 'client buyer' },
+      { label: 'মেসেজ', hint: 'Messages', to: '/admin/messages', icon: MessageSquare, badge: 'new_inquiries', badgeTone: 'info', permission: 'view_customers', keywords: 'contact inquiry inbox' },
       { label: 'রিভিউ', hint: 'Reviews', to: '/admin/reviews', icon: Star, badge: 'unapproved_reviews', badgeTone: 'info', permission: 'view_products', keywords: 'rating feedback' },
       { label: 'কুপন ও ডিসকাউন্ট', hint: 'Coupons', to: '/admin/coupons', icon: TicketPercent, permission: 'view_orders', keywords: 'promo discount code' },
+      { label: 'নিউজলেটার', hint: 'Subscribers', to: '/admin/resources/newsletter-subscribers', icon: Send, permission: 'view_customers', keywords: 'newsletter subscriber email list mailchimp নিউজলেটার সাবস্ক্রাইবার' },
     ],
   },
   {
@@ -59,11 +66,12 @@ export const navGroups = [
     items: [
       { label: 'সাইট কাস্টমাইজ', hint: 'Logo, header, footer', to: '/admin/appearance', icon: Palette, permission: 'view_cms', keywords: 'logo header footer menu announcement contact social seo brand theme size chart সাইজ চার্ট' },
       { label: 'হোমপেজ বিল্ডার', hint: 'Homepage', to: '/admin/homepage-builder', icon: LayoutTemplate, permission: 'view_cms', keywords: 'banner hero slider slide section runway newsletter হিরো ব্যানার স্লাইড' },
-      { label: 'গ্রাহকের মতামত', hint: 'Testimonials', to: '/admin/resources/testimonials', icon: Quote, permission: 'view_cms', keywords: 'testimonial review customer feedback homepage মতামত' },
-      { label: 'ইনস্টাগ্রাম ছবি', hint: 'Instagram gallery', to: '/admin/resources/social-gallery-items', icon: Instagram, permission: 'view_cms', keywords: 'instagram social gallery photo homepage' },
-      { label: 'মিডিয়া লাইব্রেরি', hint: 'Media', to: '/admin/media', icon: Image, permission: 'view_media', keywords: 'image photo upload' },
+      // Opened from the homepage builder's sections, so they stay out of the sidebar (still in Ctrl+K search).
+      { label: 'গ্রাহকের মতামত', hint: 'Testimonials', to: '/admin/resources/testimonials', icon: Quote, permission: 'view_cms', sidebar: false, keywords: 'testimonial review customer feedback homepage মতামত' },
+      { label: 'ইনস্টাগ্রাম ছবি', hint: 'Instagram gallery', to: '/admin/resources/social-gallery-items', icon: Instagram, permission: 'view_cms', sidebar: false, keywords: 'instagram social gallery photo homepage' },
       { label: 'পেজ ও পলিসি', hint: 'Pages', to: '/admin/content', icon: FileText, permission: 'view_cms', keywords: 'about policy terms cms' },
-      { label: 'ব্লগ / জার্নাল', hint: 'Blog', to: '/admin/blog', icon: Newspaper, permission: 'view_cms', keywords: 'post article journal' },
+      { label: 'ব্লগ', hint: 'Blog', to: '/admin/blog', icon: Newspaper, permission: 'view_cms', keywords: 'post article journal জার্নাল' },
+      { label: 'মিডিয়া লাইব্রেরি', hint: 'Media', to: '/admin/media', icon: Image, permission: 'view_media', keywords: 'image photo upload' },
     ],
   },
   {
@@ -73,8 +81,9 @@ export const navGroups = [
       { label: 'স্টোর সেটিংস', hint: 'Settings', to: '/admin/settings', icon: Settings, permission: 'view_settings', keywords: 'config store invoice stock threshold' },
       { label: 'ইমেইল টেমপ্লেট', hint: 'Email templates', to: '/admin/email-templates', icon: Mail, permission: 'view_settings', keywords: 'email mail smtp template notification order confirmation gmail ইমেইল' },
       { label: 'স্টাফ ও অ্যাডমিন', hint: 'Users', to: '/admin/users', icon: UserCog, permission: 'view_users', keywords: 'staff team account password' },
-      { label: 'রোল ও পারমিশন', hint: 'Roles', to: '/admin/roles', icon: ShieldCheck, permission: 'view_users', keywords: 'rbac access permission' },
-      { label: 'অডিট লগ', hint: 'Audit Log', to: '/admin/audit-logs', icon: ScrollText, permission: 'view_settings', keywords: 'activity security history' },
+      // Rarely needed: reached from the Store settings page and Ctrl+K.
+      { label: 'রোল ও পারমিশন', hint: 'Roles', to: '/admin/roles', icon: ShieldCheck, permission: 'view_users', sidebar: false, keywords: 'rbac access permission' },
+      { label: 'অডিট লগ', hint: 'Audit Log', to: '/admin/audit-logs', icon: ScrollText, permission: 'view_settings', sidebar: false, keywords: 'activity security history' },
     ],
   },
 ];

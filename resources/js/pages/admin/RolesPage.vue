@@ -1,355 +1,243 @@
-<script setup>
-import { ref, onMounted } from 'vue'
-import api from '@/api'
-import { 
-  Shield, Plus, Edit2, Trash2, Check, AlertCircle, X, Loader2, KeyRound, CheckSquare, Square 
-} from 'lucide-vue-next'
-
-const roles = ref([])
-const availablePermissions = ref({})
-const loading = ref(false)
-const saving = ref(false)
-const showModal = ref(false)
-const editingRole = ref(null)
-const successMsg = ref('')
-const errorMsg = ref('')
-
-const form = ref({
-  name: '',
-  slug: '',
-  description: '',
-  permission_ids: []
-})
-
-const fetchRoles = async () => {
-  loading.value = true
-  try {
-    const res = await api.get('/admin/roles')
-    if (res.data.success) {
-      roles.value = res.data.data
-      availablePermissions.value = res.data.available_permissions || {}
-    }
-  } catch (err) {
-    console.error('Failed to load roles:', err)
-  } finally {
-    loading.value = false
-  }
-}
-
-const openCreateModal = () => {
-  editingRole.value = null
-  form.value = {
-    name: '',
-    slug: '',
-    description: '',
-    permission_ids: []
-  }
-  errorMsg.value = ''
-  showModal.value = true
-}
-
-const openEditModal = (role) => {
-  editingRole.value = role
-  form.value = {
-    name: role.name,
-    slug: role.slug,
-    description: role.description || '',
-    permission_ids: role.permissions ? role.permissions.map(p => p.id) : []
-  }
-  errorMsg.value = ''
-  showModal.value = true
-}
-
-const toggleModule = (modulePermissions) => {
-  const ids = modulePermissions.map(p => p.id)
-  const allSelected = ids.every(id => form.value.permission_ids.includes(id))
-
-  if (allSelected) {
-    // Unselect all
-    form.value.permission_ids = form.value.permission_ids.filter(id => !ids.includes(id))
-  } else {
-    // Select all
-    const newIds = new Set([...form.value.permission_ids, ...ids])
-    form.value.permission_ids = Array.from(newIds)
-  }
-}
-
-const isModuleAllSelected = (modulePermissions) => {
-  const ids = modulePermissions.map(p => p.id)
-  return ids.length > 0 && ids.every(id => form.value.permission_ids.includes(id))
-}
-
-const saveRole = async () => {
-  saving.value = true
-  errorMsg.value = ''
-  try {
-    if (editingRole.value) {
-      await api.put(`/admin/roles/${editingRole.value.id}`, form.value)
-      successMsg.value = 'Role updated successfully.'
-    } else {
-      await api.post('/admin/roles', form.value)
-      successMsg.value = 'Role created successfully.'
-    }
-    showModal.value = false
-    fetchRoles()
-    setTimeout(() => { successMsg.value = '' }, 3000)
-  } catch (err) {
-    errorMsg.value = err.response?.data?.message || 'Failed to save role.'
-  } finally {
-    saving.value = false
-  }
-}
-
-const deleteRole = async (role) => {
-  if (role.slug === 'admin') {
-    alert('Super Admin role cannot be deleted.')
-    return
-  }
-  if (!confirm(`Are you sure you want to delete role "${role.name}"?`)) return
-
-  try {
-    await api.delete(`/admin/roles/${role.id}`)
-    successMsg.value = 'Role deleted successfully.'
-    fetchRoles()
-    setTimeout(() => { successMsg.value = '' }, 3000)
-  } catch (err) {
-    alert(err.response?.data?.message || 'Failed to delete role.')
-  }
-}
-
-onMounted(() => {
-  fetchRoles()
-})
-</script>
-
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div>
-        <h1 class="font-serif text-2xl font-light tracking-tight text-neutral-900">Roles & Permissions</h1>
-        <p class="text-xs text-neutral-500 mt-1 uppercase tracking-widest font-mono">
-          Granular Role-Based Access Control (RBAC) and Security Profiles
-        </p>
-      </div>
-      <button 
-        @click="openCreateModal"
-        class="inline-flex items-center gap-2 px-4 py-2.5 bg-neutral-900 text-white text-xs font-medium uppercase tracking-widest hover:bg-neutral-800 transition"
-      >
-        <Plus class="w-4 h-4" />
-        Create New Role
-      </button>
+  <div class="space-y-5">
+    <PageHeader title="রোল ও অনুমতি" subtitle="ম্যানেজার বা অন্য স্টাফ অ্যাডমিনের কোন অংশ দেখতে ও বদলাতে পারবে, তা রোল দিয়ে ঠিক করুন। অ্যাডমিন সবসময় সব কিছু করতে পারে।">
+      <template #actions>
+        <router-link to="/admin/users" class="adm-btn"><Users :size="16" /> স্টাফ</router-link>
+        <button type="button" class="adm-btn adm-btn-primary" @click="openCreate"><Plus :size="16" /> নতুন রোল</button>
+      </template>
+    </PageHeader>
+
+    <div v-if="loading" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div v-for="n in 3" :key="n" class="h-44 rounded-2xl bg-white border border-admin-border animate-pulse"></div>
     </div>
 
-    <!-- Alert Notifications -->
-    <div v-if="successMsg" class="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-      <Check class="w-4 h-4 text-emerald-600" />
-      {{ successMsg }}
-    </div>
-
-    <!-- Roles Grid / List -->
-    <div v-if="loading" class="py-16 text-center bg-white border border-neutral-200">
-      <Loader2 class="w-6 h-6 animate-spin mx-auto text-neutral-400 mb-2" />
-      <p class="text-xs font-mono text-neutral-500 uppercase tracking-widest">Loading Roles & Permissions...</p>
-    </div>
-
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      <div 
-        v-for="role in roles" 
-        :key="role.id" 
-        class="bg-white border border-neutral-200 flex flex-col justify-between hover:border-neutral-400 transition"
-      >
-        <div class="p-5">
-          <div class="flex items-start justify-between gap-3 mb-3">
-            <div>
-              <div class="flex items-center gap-2">
-                <Shield class="w-4 h-4 text-neutral-700" />
-                <h3 class="font-serif text-lg font-medium text-neutral-900">{{ role.name }}</h3>
+    <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <article v-for="r in roles" :key="r.id" class="adm-card flex flex-col">
+        <div class="adm-card-body flex-1 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span :class="['w-10 h-10 rounded-xl flex items-center justify-center shrink-0', r.slug === 'admin' ? 'bg-admin-sidebar text-white' : 'bg-emerald-50 text-admin-sidebar']">
+                <ShieldCheck :size="20" :stroke-width="1.75" />
+              </span>
+              <div class="min-w-0">
+                <p class="font-semibold text-admin-text truncate">{{ roleName(r) }}</p>
+                <p v-if="r.users_count != null" class="text-[12px] text-admin-muted">{{ r.users_count }} জন</p>
               </div>
-              <p class="text-[11px] font-mono text-neutral-400 uppercase mt-0.5">slug: {{ role.slug }}</p>
             </div>
-            <span 
-              v-if="role.slug === 'admin'"
-              class="px-2 py-0.5 text-[9px] font-mono uppercase tracking-widest bg-neutral-900 text-white rounded"
-            >
-              System Super
-            </span>
+            <span v-if="r.slug === 'admin'" class="adm-chip bg-admin-sidebar text-white">সব অনুমতি</span>
           </div>
+          <p class="text-[13px] text-admin-muted leading-relaxed">{{ roleHint(r) }}</p>
 
-          <p class="text-xs text-neutral-600 mb-4 min-h-[32px] line-clamp-2">
-            {{ role.description || 'No specific description provided for this security role.' }}
-          </p>
-
-          <!-- Permissions pill summary -->
-          <div>
-            <div class="text-[10px] font-mono uppercase tracking-widest text-neutral-400 mb-2 flex items-center justify-between">
-              <span>Assigned Capabilities</span>
-              <span>{{ role.permissions ? role.permissions.length : 0 }} grants</span>
-            </div>
-            <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
-              <span 
-                v-for="perm in (role.permissions || []).slice(0, 10)" 
-                :key="perm.id"
-                class="px-1.5 py-0.5 bg-neutral-100 text-neutral-700 text-[10px] font-mono rounded"
-              >
-                {{ perm.slug || perm.name }}
-              </span>
-              <span 
-                v-if="role.permissions && role.permissions.length > 10"
-                class="px-1.5 py-0.5 bg-neutral-200 text-neutral-600 text-[10px] font-mono rounded"
-              >
-                +{{ role.permissions.length - 10 }} more
-              </span>
-            </div>
-          </div>
+          <ul v-if="!['admin', 'customer'].includes(r.slug)" class="flex flex-wrap gap-1.5">
+            <li v-for="m in summary(r)" :key="m.module" class="adm-chip bg-admin-bg text-admin-text font-medium">
+              {{ m.label }}: <span class="text-admin-muted">{{ m.actions }}</span>
+            </li>
+            <li v-if="!summary(r).length" class="text-[12.5px] text-admin-muted">কোনো অনুমতি নেই</li>
+          </ul>
         </div>
-
-        <div class="p-3 bg-neutral-50 border-t border-neutral-200 flex items-center justify-between">
-          <span class="text-[11px] font-mono text-neutral-500">
-            ID: #{{ role.id }}
-          </span>
-          <div class="inline-flex items-center gap-2">
-            <button 
-              @click="openEditModal(role)"
-              class="px-2.5 py-1 text-xs border border-neutral-200 bg-white hover:bg-neutral-100 text-neutral-800 transition inline-flex items-center gap-1 font-mono uppercase"
-            >
-              <Edit2 class="w-3 h-3" />
-              Edit
-            </button>
-            <button 
-              v-if="role.slug !== 'admin'"
-              @click="deleteRole(role)"
-              class="px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 transition font-mono uppercase"
-              title="Delete Role"
-            >
-              <Trash2 class="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <div class="flex items-center justify-end gap-1 px-4 py-3 border-t border-admin-border">
+          <button v-if="!['admin', 'customer'].includes(r.slug)" type="button" class="adm-btn adm-btn-ghost" @click="openEdit(r)"><Pencil :size="15" /> অনুমতি বদলান</button>
+          <button v-if="!PROTECTED.includes(r.slug)" type="button" class="adm-btn adm-btn-ghost adm-btn-danger px-2" title="মুছুন" @click="remove(r)"><Trash2 :size="15" /></button>
         </div>
-      </div>
+      </article>
     </div>
 
-    <!-- Create / Edit Modal -->
-    <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-      <div class="bg-white w-full max-w-2xl border border-neutral-200 shadow-xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div class="p-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
-          <div class="flex items-center gap-2">
-            <KeyRound class="w-4 h-4 text-neutral-800" />
-            <h2 class="font-serif text-lg text-neutral-900">
-              {{ editingRole ? 'Edit Role: ' + editingRole.name : 'Create Security Role' }}
-            </h2>
+    <BaseModal :is-open="modalOpen" :title="editing ? `রোল এডিট: ${roleName(editing)}` : 'নতুন রোল'" size="xl" @close="modalOpen = false">
+      <form id="role-form" class="space-y-5" @submit.prevent="save">
+        <p v-if="errorMsg" class="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-700">{{ errorMsg }}</p>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="adm-label" for="r-name">রোলের নাম</label>
+            <input id="r-name" v-model.trim="form.name" required maxlength="255" class="adm-input" placeholder="যেমন: স্টক দেখাশোনাকারী" />
           </div>
-          <button @click="showModal = false" class="text-neutral-400 hover:text-neutral-700">
-            <X class="w-4 h-4" />
-          </button>
+          <div>
+            <label class="adm-label" for="r-desc">কী কাজ করবে (ঐচ্ছিক)</label>
+            <input id="r-desc" v-model.trim="form.description" class="adm-input" placeholder="যেমন: শুধু স্টক আর অর্ডার দেখবে" />
+          </div>
         </div>
 
-        <form @submit.prevent="saveRole" class="p-6 space-y-5 overflow-y-auto">
-          <div v-if="errorMsg" class="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-            <AlertCircle class="w-4 h-4 text-rose-500 shrink-0" />
-            <span>{{ errorMsg }}</span>
+        <div class="rounded-xl border border-admin-border overflow-hidden">
+          <div class="flex items-center justify-between gap-3 px-4 py-2.5 bg-admin-bg border-b border-admin-border">
+            <span class="text-[13px] font-semibold text-admin-text">কী কী করতে পারবে</span>
+            <span class="text-[12px] text-admin-muted">{{ form.permission_ids.length }}টি বাছাই করা</span>
           </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Role Title *</label>
-              <input 
-                v-model="form.name"
-                type="text" 
-                required
-                placeholder="e.g. Inventory Supervisor"
-                class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Slug Identifier</label>
-              <input 
-                v-model="form.slug"
-                type="text" 
-                :disabled="editingRole && editingRole.slug === 'admin'"
-                placeholder="e.g. inventory-supervisor"
-                class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900 disabled:bg-neutral-100"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Role Scope / Description</label>
-            <textarea 
-              v-model="form.description"
-              rows="2"
-              placeholder="Describe what members of this role are permitted to oversee..."
-              class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900"
-            ></textarea>
-          </div>
-
-          <!-- Permission Matrix by Module -->
-          <div class="pt-2">
-            <div class="flex items-center justify-between mb-3 border-b border-neutral-200 pb-2">
-              <h3 class="text-xs font-mono uppercase tracking-widest text-neutral-900 font-bold">Permissions Matrix</h3>
-              <span class="text-[11px] font-mono text-neutral-500">{{ form.permission_ids.length }} selected</span>
-            </div>
-
-            <div class="space-y-4">
-              <div 
-                v-for="(perms, moduleName) in availablePermissions" 
-                :key="moduleName"
-                class="border border-neutral-200 p-3 bg-neutral-50/50"
-              >
-                <div class="flex items-center justify-between mb-2">
-                  <span class="text-xs font-mono uppercase tracking-wider font-semibold text-neutral-800">
-                    {{ moduleName }}
-                  </span>
-                  <button 
-                    type="button" 
-                    @click="toggleModule(perms)"
-                    class="text-[10px] font-mono uppercase tracking-wider text-neutral-600 hover:text-neutral-900 underline"
-                  >
-                    {{ isModuleAllSelected(perms) ? 'Deselect All' : 'Select All' }}
-                  </button>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <label 
-                    v-for="perm in perms" 
-                    :key="perm.id" 
-                    class="flex items-start gap-2 text-xs text-neutral-700 cursor-pointer bg-white p-2 border border-neutral-100 hover:border-neutral-300 transition"
-                  >
-                    <input 
-                      type="checkbox" 
-                      :value="perm.id" 
+          <div class="overflow-x-auto">
+            <table class="w-full text-[13px]">
+              <thead>
+                <tr class="text-[11.5px] text-admin-muted border-b border-admin-border">
+                  <th class="py-2.5 px-4 text-left font-semibold">অংশ</th>
+                  <th v-for="a in ACTIONS" :key="a.key" class="py-2.5 px-3 text-center font-semibold">{{ a.label }}</th>
+                  <th class="py-2.5 px-3 text-center font-semibold">সব</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-admin-border">
+                <tr v-for="row in matrix" :key="row.module" class="hover:bg-admin-bg/60">
+                  <td class="py-2.5 px-4">
+                    <p class="font-semibold text-admin-text">{{ row.label }}</p>
+                    <p class="text-[11.5px] text-admin-muted">{{ row.hint }}</p>
+                  </td>
+                  <td v-for="a in ACTIONS" :key="a.key" class="py-2.5 px-3 text-center">
+                    <input
+                      v-if="row.perms[a.key]"
                       v-model="form.permission_ids"
-                      class="rounded text-neutral-900 focus:ring-neutral-900 mt-0.5"
+                      type="checkbox"
+                      :value="row.perms[a.key].id"
+                      :aria-label="`${row.label}: ${a.label}`"
+                      class="w-4 h-4 accent-admin-sidebar"
                     />
-                    <div>
-                      <p class="font-medium text-neutral-900">{{ perm.name }}</p>
-                      <p class="text-[10px] font-mono text-neutral-400">{{ perm.slug }}</p>
-                    </div>
-                  </label>
-                </div>
-              </div>
-            </div>
+                  </td>
+                  <td class="py-2.5 px-3 text-center">
+                    <input type="checkbox" :checked="rowAll(row)" :aria-label="`${row.label}: সব`" class="w-4 h-4 accent-admin-sidebar" @change="toggleRow(row, $event.target.checked)" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-
-          <div class="pt-4 border-t border-neutral-200 flex justify-end gap-3 sticky bottom-0 bg-white">
-            <button 
-              type="button" 
-              @click="showModal = false"
-              class="px-4 py-2 border border-neutral-200 text-xs uppercase tracking-wider text-neutral-700 hover:bg-neutral-50"
-            >
-              Cancel
-            </button>
-            <button 
-              type="submit" 
-              :disabled="saving"
-              class="px-5 py-2 bg-neutral-900 text-white text-xs uppercase tracking-widest hover:bg-neutral-800 disabled:opacity-50 inline-flex items-center gap-2"
-            >
-              <Loader2 v-if="saving" class="w-3.5 h-3.5 animate-spin" />
-              {{ editingRole ? 'Update Permissions' : 'Save Role' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </div>
+        <p class="adm-help">“দেখা” না দিলে ওই অংশটা মেনুতেই আসবে না। স্টাফ যোগ করা, রোল আর ইমেইল সেটিং শুধু অ্যাডমিন বদলাতে পারে।</p>
+      </form>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="modalOpen = false">বাতিল</button>
+        <button type="submit" form="role-form" class="adm-btn adm-btn-primary" :disabled="saving">{{ saving ? 'সেভ হচ্ছে…' : 'সেভ করুন' }}</button>
+      </template>
+    </BaseModal>
   </div>
 </template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { Plus, Pencil, Trash2, ShieldCheck, Users } from 'lucide-vue-next';
+import PageHeader from '../../components/admin/ui/PageHeader.vue';
+import BaseModal from '../../components/admin/BaseModal.vue';
+import { useToastStore } from '../../stores/toast';
+import { useAdminDeepLink } from '../../composables/useAdminDeepLink';
+import api from '../../api';
+
+const toast = useToastStore();
+
+const PROTECTED = ['admin', 'manager', 'customer'];
+const ACTIONS = [
+  { key: 'view', label: 'দেখা' },
+  { key: 'create', label: 'যোগ' },
+  { key: 'update', label: 'বদল' },
+  { key: 'delete', label: 'মুছা' },
+];
+const MODULES = {
+  products: { label: 'পণ্য', hint: 'পণ্যের তালিকা, দাম, ছবি' },
+  categories: { label: 'ক্যাটাগরি', hint: 'ক্যাটাগরি ও সাব-ক্যাটাগরি' },
+  inventory: { label: 'স্টক', hint: 'স্টক বাড়ানো-কমানো' },
+  orders: { label: 'অর্ডার', hint: 'অর্ডার, রিটার্ন, কুরিয়ার' },
+  customers: { label: 'গ্রাহক', hint: 'গ্রাহকের তথ্য ও অর্ডার ইতিহাস' },
+  cms: { label: 'ওয়েবসাইট', hint: 'হোমপেজ, পেজ, ব্লগ, কুপন' },
+  media: { label: 'মিডিয়া', hint: 'ছবি আপলোড ও লাইব্রেরি' },
+  settings: { label: 'সেটিংস', hint: 'দোকানের সেটিং' },
+  users: { label: 'স্টাফ', hint: 'স্টাফের তালিকা দেখা' },
+};
+const ROLE_NAMES = {
+  admin: ['অ্যাডমিন', 'সব কিছু করতে পারে — স্টাফ, রোল আর সব সেটিং সহ।'],
+  manager: ['ম্যানেজার', 'দোকান চালানোর রোজকার কাজ: পণ্য, অর্ডার, স্টক আর ওয়েবসাইটের লেখা।'],
+  customer: ['গ্রাহক', 'শুধু ওয়েবসাইটে কেনাকাটা করে, অ্যাডমিনে ঢুকতে পারে না।'],
+};
+
+const roles = ref([]);
+const available = ref({});
+const loading = ref(true);
+
+const modalOpen = ref(false);
+const editing = ref(null);
+const saving = ref(false);
+const errorMsg = ref('');
+const form = ref({ name: '', description: '', permission_ids: [] });
+
+const roleName = (r) => ROLE_NAMES[r.slug]?.[0] || r.name;
+const roleHint = (r) => ROLE_NAMES[r.slug]?.[1] || r.description || '';
+
+// Module rows with their view / create / update / delete permission, in a fixed friendly order.
+const matrix = computed(() => {
+  const order = Object.keys(MODULES);
+  return Object.entries(available.value)
+    .sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99))
+    .map(([module, perms]) => {
+      const byAction = {};
+      for (const p of perms) {
+        const action = (p.slug || '').split('_')[0];
+        if (ACTIONS.some((a) => a.key === action)) byAction[action] = p;
+      }
+      return { module, label: MODULES[module]?.label || module, hint: MODULES[module]?.hint || '', perms: byAction };
+    });
+});
+
+const summary = (r) => {
+  const ids = new Set((r.permissions || []).map((p) => p.id));
+  return matrix.value
+    .map((row) => ({ module: row.module, label: row.label, actions: ACTIONS.filter((a) => row.perms[a.key] && ids.has(row.perms[a.key].id)).map((a) => a.label).join(', ') }))
+    .filter((m) => m.actions);
+};
+
+const rowIds = (row) => Object.values(row.perms).map((p) => p.id);
+const rowAll = (row) => rowIds(row).every((id) => form.value.permission_ids.includes(id));
+function toggleRow(row, on) {
+  const ids = rowIds(row);
+  const rest = form.value.permission_ids.filter((id) => !ids.includes(id));
+  form.value.permission_ids = on ? [...rest, ...ids] : rest;
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    const res = await api.get('/admin/roles');
+    roles.value = res.data.data || [];
+    available.value = res.data.available_permissions || {};
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'রোল লোড হয়নি');
+  } finally {
+    loading.value = false;
+  }
+}
+
+function openCreate() {
+  editing.value = null;
+  errorMsg.value = '';
+  // Sensible start: every section viewable.
+  form.value = { name: '', description: '', permission_ids: matrix.value.map((row) => row.perms.view?.id).filter(Boolean) };
+  modalOpen.value = true;
+}
+
+function openEdit(r) {
+  editing.value = r;
+  errorMsg.value = '';
+  form.value = { name: r.name, description: r.description || '', permission_ids: (r.permissions || []).map((p) => p.id) };
+  modalOpen.value = true;
+}
+
+async function save() {
+  saving.value = true;
+  errorMsg.value = '';
+  try {
+    if (editing.value) await api.put(`/admin/roles/${editing.value.id}`, form.value);
+    else await api.post('/admin/roles', form.value);
+    toast.success(editing.value ? 'রোল আপডেট হয়েছে' : 'রোল তৈরি হয়েছে');
+    modalOpen.value = false;
+    load();
+  } catch (err) {
+    const e = err.response?.data?.errors;
+    errorMsg.value = e?.slug ? 'এই নামে আগে থেকেই একটা রোল আছে।' : (e ? Object.values(e).flat()[0] : (err.response?.data?.message || 'সেভ করা যায়নি'));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function remove(r) {
+  if (!confirm(`“${r.name}” রোলটি মুছে ফেলবেন? যাদের এই রোল আছে তাদের থেকে সরে যাবে।`)) return;
+  try {
+    await api.delete(`/admin/roles/${r.id}`);
+    toast.success('রোল মুছে ফেলা হয়েছে');
+    load();
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'মুছে ফেলা যায়নি');
+  }
+}
+
+onMounted(load);
+useAdminDeepLink({ onNew: openCreate });
+</script>

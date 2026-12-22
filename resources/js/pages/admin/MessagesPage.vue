@@ -1,238 +1,195 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header with Tabs -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E7EBE8]">
-      <div>
-        <h2 class="text-xl font-bold tracking-tight text-[#171C1A]">Inquiries & Communications</h2>
-        <p class="text-xs text-[#69736E] mt-0.5">Manage customer inquiries, corporate wholesale requests, and supplier messages.</p>
+  <div class="space-y-5">
+    <PageHeader title="মেসেজ" subtitle="ওয়েবসাইটের “যোগাযোগ” ফর্ম থেকে আসা প্রশ্ন। উত্তর দিয়ে “সমাধান হয়েছে” করুন, যাতে কোনো মেসেজ বাদ না পড়ে।" />
+
+    <div class="adm-card">
+      <div class="flex flex-col gap-3 p-4 border-b border-admin-border lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="t in TABS"
+            :key="t.key"
+            type="button"
+            @click="setStatus(t.key)"
+            :class="['adm-chip px-3 py-1.5 text-[12px] transition-colors', status === t.key ? 'bg-admin-sidebar text-white' : 'bg-admin-bg text-admin-muted hover:text-admin-text']"
+          >
+            {{ t.label }}<span v-if="t.key && counts[t.key]" class="ml-1 tabular-nums opacity-80">{{ counts[t.key] }}</span>
+          </button>
+        </div>
+        <label class="relative w-full lg:w-72">
+          <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-admin-muted" />
+          <input v-model="search" type="search" class="adm-input pl-9" placeholder="নাম, ইমেইল বা বিষয়…" @input="debouncedLoad" />
+        </label>
       </div>
 
-      <!-- Tab Switcher -->
-      <div class="flex items-center gap-2 bg-[#F7F8FA] p-1 rounded-lg border border-[#E7EBE8]">
-        <button
-          type="button"
-          @click="activeTab = 'general'; fetchMessages()"
-          :class="[
-            'px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all',
-            activeTab === 'general' ? 'bg-white text-[#14382A] shadow-xs' : 'text-[#69736E] hover:text-[#171C1A]'
-          ]"
-        >
-          General Inquiries
-        </button>
-        <button
-          type="button"
-          @click="activeTab = 'wholesale'; fetchMessages()"
-          :class="[
-            'px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all',
-            activeTab === 'wholesale' ? 'bg-white text-[#14382A] shadow-xs' : 'text-[#69736E] hover:text-[#171C1A]'
-          ]"
-        >
-          Corporate / B2B Wholesale
-        </button>
+      <div v-if="loading" class="p-4 space-y-3">
+        <div v-for="n in 4" :key="n" class="h-16 rounded-lg bg-admin-bg animate-pulse"></div>
+      </div>
+
+      <EmptyState v-else-if="!messages.length" :icon="MessageSquare" :title="status === 'new' ? 'নতুন কোনো মেসেজ নেই' : 'কোনো মেসেজ পাওয়া যায়নি'" text="গ্রাহক ওয়েবসাইটের যোগাযোগ পেজ থেকে লিখলে এখানে আসবে।" />
+
+      <ul v-else class="divide-y divide-admin-border">
+        <li v-for="m in messages" :key="m.id">
+          <button type="button" class="w-full text-left px-4 py-3.5 hover:bg-admin-bg/60 flex gap-3" @click="open(m)">
+            <span :class="['mt-1.5 w-2 h-2 rounded-full shrink-0', m.is_read ? 'bg-transparent' : 'bg-admin-accent']" :title="m.is_read ? '' : 'পড়া হয়নি'"></span>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-3">
+                <p :class="['truncate text-admin-text', m.is_read ? 'font-medium' : 'font-bold']">{{ m.name }}</p>
+                <span class="text-[12px] text-admin-muted whitespace-nowrap">{{ dateText(m.created_at) }}</span>
+              </div>
+              <p class="text-[13px] text-admin-text truncate">{{ m.subject || 'বিষয় নেই' }}</p>
+              <p class="text-[12.5px] text-admin-muted truncate">{{ m.message }}</p>
+            </div>
+            <StatusBadge :status="m.status || 'new'" class="self-center shrink-0" />
+          </button>
+        </li>
+      </ul>
+
+      <div v-if="meta.last_page > 1" class="flex items-center justify-end gap-1.5 px-4 py-3 border-t border-admin-border">
+        <button type="button" class="adm-btn" :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">আগের</button>
+        <button type="button" class="adm-btn" :disabled="meta.current_page >= meta.last_page" @click="load(meta.current_page + 1)">পরের</button>
       </div>
     </div>
 
-    <!-- Messages Table -->
-    <div class="bg-white rounded-lg border border-[#E7EBE8] overflow-hidden shadow-xs">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead>
-            <tr class="bg-[#F7F8FA] text-[#69736E] border-b border-[#E7EBE8]">
-              <th class="py-3 px-4 font-semibold">Sender</th>
-              <th v-if="activeTab === 'wholesale'" class="py-3 px-4 font-semibold">Company</th>
-              <th class="py-3 px-4 font-semibold">Subject & Message Preview</th>
-              <th class="py-3 px-4 font-semibold">Received</th>
-              <th class="py-3 px-4 font-semibold text-center">Status</th>
-              <th class="py-3 px-4 font-semibold text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[#E7EBE8]">
-            <tr v-for="m in messages" :key="m.id" class="hover:bg-[#F7F8FA]">
-              <td class="py-3 px-4 font-medium text-[#171C1A]">
-                <div>{{ m.name }}</div>
-                <div class="text-[11px] text-[#69736E]">{{ m.email }}</div>
-                <div v-if="m.phone" class="text-[10px] font-mono text-slate-500">{{ m.phone }}</div>
-              </td>
-              <td v-if="activeTab === 'wholesale'" class="py-3 px-4 font-semibold text-[#14382A]">
-                {{ m.company || 'Direct Client' }}
-              </td>
-              <td class="py-3 px-4 text-[#171C1A] max-w-xs truncate">
-                <div class="font-semibold truncate">{{ m.subject || 'No subject' }}</div>
-                <div class="text-[11px] text-[#69736E] truncate">{{ m.message }}</div>
-              </td>
-              <td class="py-3 px-4 text-[#69736E] text-[11px] font-mono whitespace-nowrap">
-                {{ new Date(m.created_at).toLocaleDateString() }}
-              </td>
-              <td class="py-3 px-4 text-center">
-                <StatusBadge :status="m.status || (m.is_read ? 'resolved' : 'new')" />
-              </td>
-              <td class="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                <button
-                  type="button"
-                  @click="openMessage(m)"
-                  class="px-2.5 py-1 text-xs font-semibold text-[#14382A] bg-emerald-50 hover:bg-[#14382A] hover:text-white rounded-md transition-colors"
-                >
-                  View Details
-                </button>
-                <button
-                  type="button"
-                  v-can="'delete_customers'" @click="deleteMessage(m.id)"
-                  class="px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
-                >
-                  Delete
-                </button>
-              </td>
-            </tr>
-            <tr v-if="!messages.length">
-              <td :colspan="activeTab === 'wholesale' ? 6 : 5" class="py-8 text-center text-slate-400">
-                No inquiries in this category.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <BaseModal :is-open="!!selected" :title="selected?.subject || 'মেসেজ'" size="lg" @close="selected = null">
+      <div v-if="selected" class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-admin-bg px-4 py-3 text-[13px]">
+          <div>
+            <p class="font-semibold text-admin-text">{{ selected.name }}<span v-if="selected.company" class="font-normal text-admin-muted"> · {{ selected.company }}</span></p>
+            <p class="text-admin-muted">{{ selected.email }}<template v-if="selected.phone"> · {{ selected.phone }}</template></p>
+          </div>
+          <div class="flex gap-1.5">
+            <a :href="mailto(selected)" class="adm-btn"><Mail :size="15" /> ইমেইলে উত্তর</a>
+            <a v-if="selected.phone" :href="`tel:${selected.phone}`" class="adm-btn"><Phone :size="15" /> ফোন</a>
+          </div>
+        </div>
+        <p class="text-[14px] text-admin-text leading-relaxed whitespace-pre-line">{{ selected.message }}</p>
+        <p class="text-[12px] text-admin-muted">{{ dateTimeText(selected.created_at) }}</p>
+
+        <form id="msg-form" class="border-t border-admin-border pt-4 space-y-3" @submit.prevent="save">
+          <div>
+            <span class="adm-label">অবস্থা</span>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                v-for="s in STATUSES"
+                :key="s.value"
+                type="button"
+                @click="form.status = s.value"
+                :class="['rounded-lg border px-2 py-2 text-[12.5px] font-semibold transition-colors', form.status === s.value ? 'border-admin-accent bg-emerald-50/60 text-admin-sidebar ring-2 ring-admin-accent/20' : 'border-admin-border text-admin-text hover:border-admin-muted']"
+              >
+                {{ s.label }}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="adm-label" for="msg-notes">ভেতরের নোট (শুধু স্টাফ দেখবে)</label>
+            <textarea id="msg-notes" v-model="form.internal_notes" rows="2" class="adm-input" placeholder="যেমন: ফোনে কথা হয়েছে, কাল ডেলিভারি"></textarea>
+          </div>
+        </form>
       </div>
-    </div>
-
-    <!-- Message Detail Modal -->
-    <BaseModal
-      :is-open="isModalOpen"
-      :title="`Inquiry from ${selectedMessage?.name || ''}`"
-      size="lg"
-      @close="isModalOpen = false"
-    >
-      <div v-if="selectedMessage" class="space-y-4 text-xs">
-        <div class="grid grid-cols-2 gap-4 bg-[#F7F8FA] p-3 rounded-md border border-[#E7EBE8]">
-          <div>
-            <span class="text-[10px] uppercase tracking-wider text-[#69736E] block">Sender Email</span>
-            <span class="font-semibold text-[#171C1A]">{{ selectedMessage.email }}</span>
-          </div>
-          <div>
-            <span class="text-[10px] uppercase tracking-wider text-[#69736E] block">Phone / Mobile</span>
-            <span class="font-semibold text-[#171C1A]">{{ selectedMessage.phone || 'N/A' }}</span>
-          </div>
-        </div>
-
-        <div>
-          <span class="text-[10px] uppercase tracking-wider text-[#69736E] block">Subject</span>
-          <h4 class="text-sm font-semibold text-[#171C1A] mt-0.5">{{ selectedMessage.subject }}</h4>
-        </div>
-
-        <div>
-          <span class="text-[10px] uppercase tracking-wider text-[#69736E] block">Message Content</span>
-          <p class="text-xs text-[#171C1A] leading-relaxed bg-[#F7F8FA] p-4 rounded-md border border-[#E7EBE8] mt-1 whitespace-pre-wrap">
-            {{ selectedMessage.message }}
-          </p>
-        </div>
-
-        <!-- Attachment Download Link if present -->
-        <div v-if="selectedMessage.attachment_path" class="p-3 bg-emerald-50 border border-emerald-200 rounded-md flex items-center justify-between">
-          <span class="font-medium text-emerald-900">Attachment: {{ selectedMessage.attachment_path }}</span>
-          <a :href="`/storage/${selectedMessage.attachment_path}`" target="_blank" class="text-xs font-bold text-[#14382A] underline">
-            Download File ↗
-          </a>
-        </div>
-
-        <!-- Status & Internal Notes -->
-        <div class="space-y-3 pt-2 border-t border-[#E7EBE8]">
-          <div>
-            <label class="block text-xs font-semibold text-[#171C1A] mb-1">Status Workflow</label>
-            <select
-              v-model="selectedMessage.status"
-              class="w-full bg-white border border-[#E7EBE8] rounded-md px-3 py-2 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-            >
-              <option value="new">New Inquiry</option>
-              <option value="in_progress">In Progress / Assigned</option>
-              <option value="resolved">Resolved</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-[#171C1A] mb-1">Internal Staff Notes</label>
-            <textarea
-              v-model="selectedMessage.internal_notes"
-              rows="3"
-              placeholder="Add internal correspondence notes or actions taken..."
-              class="w-full bg-white border border-[#E7EBE8] rounded-md p-3 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-            ></textarea>
-          </div>
-        </div>
-
-        <div class="pt-4 flex justify-end gap-3 border-t border-[#E7EBE8]">
-          <button
-            type="button"
-            @click="isModalOpen = false"
-            class="px-4 py-2 border border-[#E7EBE8] text-xs font-semibold text-[#171C1A] rounded-md hover:bg-slate-50"
-          >
-            Close
-          </button>
-          <button
-            type="button"
-            v-can="'update_customers'" @click="saveMessageStatus"
-            class="px-4 py-2 bg-[#14382A] hover:bg-[#16A36A] text-white text-xs font-semibold rounded-md shadow-xs transition-colors"
-          >
-            Save Status & Notes
-          </button>
-        </div>
-      </div>
+      <template #footer>
+        <button type="button" class="adm-btn adm-btn-ghost adm-btn-danger mr-auto" @click="remove(selected)"><Trash2 :size="15" /> মুছুন</button>
+        <button type="button" class="adm-btn" @click="selected = null">বন্ধ করুন</button>
+        <button type="submit" form="msg-form" class="adm-btn adm-btn-primary" :disabled="saving">{{ saving ? 'সেভ হচ্ছে…' : 'সেভ করুন' }}</button>
+      </template>
     </BaseModal>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue';
+import { Search, MessageSquare, Mail, Phone, Trash2 } from 'lucide-vue-next';
+import PageHeader from '../../components/admin/ui/PageHeader.vue';
+import EmptyState from '../../components/admin/ui/EmptyState.vue';
 import BaseModal from '../../components/admin/BaseModal.vue';
 import StatusBadge from '../../components/admin/StatusBadge.vue';
 import { useToastStore } from '../../stores/toast';
+import { useAdminUiStore } from '../../stores/adminUi';
+import { useAdminDeepLink } from '../../composables/useAdminDeepLink';
 import api from '../../api';
 
 const toast = useToastStore();
-const activeTab = ref('general');
+const ui = useAdminUiStore();
+
+const TABS = [{ key: 'new', label: 'নতুন' }, { key: 'in_progress', label: 'চলছে' }, { key: 'resolved', label: 'সমাধান হয়েছে' }, { key: '', label: 'সব' }];
+const STATUSES = [
+  { value: 'new', label: 'নতুন' },
+  { value: 'in_progress', label: 'চলছে' },
+  { value: 'resolved', label: 'সমাধান হয়েছে' },
+  { value: 'archived', label: 'আর্কাইভ' },
+];
+
 const messages = ref([]);
-const isModalOpen = ref(false);
-const selectedMessage = ref(null);
+const counts = ref({});
+const meta = ref({ current_page: 1, last_page: 1 });
+const loading = ref(true);
+const search = ref('');
+const status = ref('new');
+const selected = ref(null);
+const saving = ref(false);
+const form = ref({ status: 'new', internal_notes: '' });
 
-const fetchMessages = async () => {
+const dateText = (d) => new Date(d).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' });
+const dateTimeText = (d) => new Date(d).toLocaleString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const mailto = (m) => `mailto:${m.email}?subject=${encodeURIComponent('Re: ' + (m.subject || 'DRAWER CLOTHING'))}`;
+
+async function load(page = 1) {
+  loading.value = true;
   try {
-    const res = await api.get('/admin/messages', { params: { type: activeTab.value } });
-    messages.value = res.data?.data?.data || [];
+    const res = await api.get('/admin/messages', { params: { page, status: status.value || undefined, search: search.value || undefined } });
+    const p = res.data.data || {};
+    messages.value = p.data || [];
+    meta.value = { current_page: p.current_page || 1, last_page: p.last_page || 1 };
+    counts.value = res.data.counts || {};
   } catch (err) {
-    console.error('Failed to load messages', err);
+    toast.error(err.response?.data?.message || 'মেসেজ লোড হয়নি');
+  } finally {
+    loading.value = false;
   }
-};
+}
 
-const openMessage = (m) => {
-  selectedMessage.value = { ...m };
-  isModalOpen.value = true;
-};
+let timer = null;
+const debouncedLoad = () => { clearTimeout(timer); timer = setTimeout(() => load(1), 300); };
+const setStatus = (key) => { status.value = key; load(1); };
 
-const saveMessageStatus = async () => {
+async function open(m) {
+  selected.value = m;
+  form.value = { status: m.status || 'new', internal_notes: m.internal_notes || '' };
+  if (!m.is_read) {
+    try {
+      await api.put(`/admin/messages/${m.id}`, { status: m.status || 'new', is_read: true });
+      m.is_read = true;
+      ui.fetchBadges({ force: true });
+    } catch { /* reading still works if this fails */ }
+  }
+}
+
+async function save() {
+  saving.value = true;
   try {
-    await api.put(`/admin/messages/${selectedMessage.value.id}`, {
-      status: selectedMessage.value.status || 'resolved',
-      internal_notes: selectedMessage.value.internal_notes,
-      is_read: true,
-    });
-    toast.success('Inquiry status updated');
-    isModalOpen.value = false;
-    fetchMessages();
+    await api.put(`/admin/messages/${selected.value.id}`, { ...form.value, is_read: true });
+    toast.success('মেসেজ আপডেট হয়েছে');
+    selected.value = null;
+    load(meta.value.current_page);
+    ui.fetchBadges({ force: true });
   } catch (err) {
-    toast.error('Failed to update status');
+    toast.error(err.response?.data?.message || 'সেভ করা যায়নি');
+  } finally {
+    saving.value = false;
   }
-};
+}
 
-const deleteMessage = async (id) => {
-  if (!confirm('Are you sure you want to delete this inquiry?')) return;
+async function remove(m) {
+  if (!confirm('মেসেজটি মুছে ফেলবেন? এটা ফেরানো যাবে না।')) return;
   try {
-    await api.delete(`/admin/messages/${id}`);
-    toast.success('Inquiry deleted');
-    fetchMessages();
+    await api.delete(`/admin/messages/${m.id}`);
+    toast.success('মেসেজ মুছে ফেলা হয়েছে');
+    selected.value = null;
+    load(meta.value.current_page);
   } catch (err) {
-    toast.error('Failed to delete inquiry');
+    toast.error(err.response?.data?.message || 'মুছে ফেলা যায়নি');
   }
-};
+}
 
-onMounted(() => {
-  fetchMessages();
-});
+onMounted(() => load());
+useAdminDeepLink({ search, reload: () => load(1) });
 </script>

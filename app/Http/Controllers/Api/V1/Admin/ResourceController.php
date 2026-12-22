@@ -3,92 +3,56 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\EnsurePermission;
 use App\Models\ActivityLog;
 use App\Support\ResourceRegistry;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class ResourceController extends Controller
 {
-    /**
-     * Registry resources are guarded by the module their `permission` belongs to.
-     * A resource whose permission is not listed here is admin-only.
-     */
-    private const PERMISSION_MODULES = [
-        'manage_categories' => 'categories',
-        'manage_brands' => 'products',
-        'manage_collections' => 'products',
-        'manage_coupons' => 'orders',
-        'manage_orders' => 'orders',
-        'manage_shipping' => 'settings',
-        'manage_settings' => 'settings',
-        'manage_testimonials' => 'cms',
-        'manage_cms' => 'cms',
-        'manage_pages' => 'cms',
-        'manage_inquiries' => 'customers',
-        'manage_newsletter' => 'customers',
-    ];
-
-    protected function getResourceConfig(string $resource, Request $request): array
+    protected function getResourceConfig(string $resource): array
     {
         $config = ResourceRegistry::get($resource);
-        if (! $config) {
+        if (!$config) {
             abort(404, "Resource '{$resource}' is not registered.");
         }
-
-        $this->authorizeResource($request, $config);
-
         return $config;
-    }
-
-    private function authorizeResource(Request $request, array $config): void
-    {
-        $user = $request->user();
-        $module = self::PERMISSION_MODULES[$config['permission'] ?? ''] ?? null;
-        $allowed = $user && ($user->isAdmin() || ($module && $user->hasPermission(EnsurePermission::slugFor($module, $request->method()))));
-
-        if (! $allowed) {
-            abort(403, 'Access denied. You do not have permission to do this.');
-        }
     }
 
     public function index(Request $request, string $resource): JsonResponse
     {
-        $config = $this->getResourceConfig($resource, $request);
+        $config = $this->getResourceConfig($resource);
         $modelClass = $config['model'];
         $query = $modelClass::query();
 
         // Eager loading
-        if (! empty($config['with'])) {
+        if (!empty($config['with'])) {
             $query->with($config['with']);
         }
 
         // Relationship counts
-        if (! empty($config['with_count'])) {
+        if (!empty($config['with_count'])) {
             $query->withCount($config['with_count']);
         }
 
         // Search
         if ($search = $request->input('search')) {
             $searchable = $config['searchable'] ?? [];
-            if (! empty($searchable)) {
-                $escapedSearch = addcslashes($search, '%_\\');
-                $query->where(function ($q) use ($searchable, $escapedSearch) {
+            if (!empty($searchable)) {
+                $query->where(function ($q) use ($searchable, $search) {
                     foreach ($searchable as $field) {
-                        $q->orWhere($field, 'like', "%{$escapedSearch}%");
+                        $q->orWhere($field, 'like', "%{$search}%");
                     }
                 });
             }
         }
 
         // Filters
-        if (! empty($config['filters'])) {
+        if (!empty($config['filters'])) {
             foreach ($config['filters'] as $filterKey => $filterConfig) {
                 if ($request->has($filterKey) && $request->input($filterKey) !== '' && $request->input($filterKey) !== null) {
                     $val = $request->input($filterKey);
@@ -100,19 +64,13 @@ class ResourceController extends Controller
             }
         }
 
-        // Sorting with whitelist check
+        // Sorting
         $sortBy = $request->input('sort_by');
         $sortDirection = strtolower($request->input('sort_direction', 'asc')) === 'desc' ? 'desc' : 'asc';
-
-        $allowedSorts = array_merge(
-            ['id', 'created_at', 'updated_at'],
-            array_keys($config['rules'] ?? []),
-            $config['searchable'] ?? []
-        );
-
-        if ($sortBy && in_array($sortBy, $allowedSorts, true)) {
+        // Only real columns can be sorted on (an unknown name would be a database error).
+        if ($sortBy && \Illuminate\Support\Facades\Schema::hasColumn((new $modelClass)->getTable(), $sortBy)) {
             $query->orderBy($sortBy, $sortDirection);
-        } elseif (! empty($config['order_by'])) {
+        } elseif (!empty($config['order_by'])) {
             foreach ($config['order_by'] as $col => $dir) {
                 $query->orderBy($col, $dir);
             }
@@ -120,10 +78,20 @@ class ResourceController extends Controller
             $query->latest();
         }
 
-        // Limit per_page (min 1, max 100, default 15)
-        $rawPerPage = (int) $request->input('per_page', 15);
-        $perPage = ($rawPerPage === -1) ? 100 : max(1, min(100, $rawPerPage));
+        $perPage = (int) $request->input('per_page', 15);
+        if ($perPage === -1) {
+            $items = $query->limit(500)->get();
+            return response()->json([
+                'success' => true,
+                'data' => $items,
+                'config' => [
+                    'label' => $config['label'],
+                    'singular' => $config['singular'],
+                ],
+            ]);
+        }
 
+        $perPage = max(1, min(200, $perPage));
         $paginated = $query->paginate($perPage);
 
         return response()->json([
@@ -144,7 +112,7 @@ class ResourceController extends Controller
 
     public function store(Request $request, string $resource): JsonResponse
     {
-        $config = $this->getResourceConfig($resource, $request);
+        $config = $this->getResourceConfig($resource);
         $rules = $config['rules'] ?? [];
 
         $validator = Validator::make($request->all(), $rules);
@@ -160,10 +128,10 @@ class ResourceController extends Controller
         $modelClass = $config['model'];
 
         // Auto-slug handling
-        if (! empty($config['slug_field']) && ! empty($config['slug_source'])) {
+        if (!empty($config['slug_field']) && !empty($config['slug_source'])) {
             $slugField = $config['slug_field'];
             $slugSource = $config['slug_source'];
-            if (empty($data[$slugField]) && ! empty($data[$slugSource])) {
+            if (empty($data[$slugField]) && !empty($data[$slugSource])) {
                 $data[$slugField] = Str::slug($data[$slugSource]);
             }
         }
@@ -179,7 +147,7 @@ class ResourceController extends Controller
 
             $record = $modelClass::create($data);
 
-            if (! empty($relationSync['products'])) {
+            if (!empty($relationSync['products'])) {
                 $record->products()->sync($relationSync['products']);
             }
 
@@ -195,7 +163,7 @@ class ResourceController extends Controller
 
             DB::commit();
 
-            if (! empty($config['with'])) {
+            if (!empty($config['with'])) {
                 $record->load($config['with']);
             }
 
@@ -206,31 +174,25 @@ class ResourceController extends Controller
             ], 201);
         } catch (Exception $e) {
             DB::rollBack();
-            Log::error("Failed to create {$config['singular']}: ".$e->getMessage(), [
-                'exception' => $e,
-                'resource' => $resource,
-                'user_id' => $request->user()?->id,
-            ]);
-
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to create record. Please try again.',
+                'message' => 'Failed to create record: ' . $e->getMessage(),
             ], 500);
         }
     }
 
     public function show(Request $request, string $resource, string|int $id): JsonResponse
     {
-        $config = $this->getResourceConfig($resource, $request);
+        $config = $this->getResourceConfig($resource);
         $modelClass = $config['model'];
 
         $query = $modelClass::where('id', $id);
-        if (! empty($config['with'])) {
+        if (!empty($config['with'])) {
             $query->with($config['with']);
         }
 
         $record = $query->first();
-        if (! $record) {
+        if (!$record) {
             return response()->json([
                 'success' => false,
                 'message' => "{$config['singular']} not found.",
@@ -245,11 +207,11 @@ class ResourceController extends Controller
 
     public function update(Request $request, string $resource, string|int $id): JsonResponse
     {
-        $config = $this->getResourceConfig($resource, $request);
+        $config = $this->getResourceConfig($resource);
         $modelClass = $config['model'];
 
         $record = $modelClass::find($id);
-        if (! $record) {
+        if (!$record) {
             return response()->json([
                 'success' => false,
                 'message' => "{$config['singular']} not found.",
@@ -260,7 +222,7 @@ class ResourceController extends Controller
         // Adjust unique rules for current ID
         foreach ($rules as $field => $fieldRules) {
             if (is_string($fieldRules) && str_contains($fieldRules, 'unique:')) {
-                $rules[$field] = $fieldRules.','.$id;
+                $rules[$field] = $fieldRules . ',' . $id;
             }
         }
 
@@ -296,7 +258,7 @@ class ResourceController extends Controller
 
             DB::commit();
 
-            if (! empty($config['with'])) {
+            if (!empty($config['with'])) {
                 $record->load($config['with']);
             }
 
@@ -307,27 +269,20 @@ class ResourceController extends Controller
             ]);
         } catch (Exception $e) {
             DB::rollBack();
-            Log::error("Failed to update {$config['singular']} #{$record->id}: ".$e->getMessage(), [
-                'exception' => $e,
-                'resource' => $resource,
-                'id' => $record->id,
-                'user_id' => $request->user()?->id,
-            ]);
-
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to update record. Please try again.',
+                'message' => 'Failed to update record: ' . $e->getMessage(),
             ], 500);
         }
     }
 
     public function destroy(Request $request, string $resource, string|int $id): JsonResponse
     {
-        $config = $this->getResourceConfig($resource, $request);
+        $config = $this->getResourceConfig($resource);
         $modelClass = $config['model'];
 
         $record = $modelClass::find($id);
-        if (! $record) {
+        if (!$record) {
             return response()->json([
                 'success' => false,
                 'message' => "{$config['singular']} not found.",
@@ -356,16 +311,9 @@ class ResourceController extends Controller
             ]);
         } catch (Exception $e) {
             DB::rollBack();
-            Log::error("Failed to delete {$config['singular']} #{$id}: ".$e->getMessage(), [
-                'exception' => $e,
-                'resource' => $resource,
-                'id' => $id,
-                'user_id' => $request->user()?->id,
-            ]);
-
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to delete record. Please try again.',
+                'message' => 'Failed to delete record: ' . $e->getMessage(),
             ], 500);
         }
     }

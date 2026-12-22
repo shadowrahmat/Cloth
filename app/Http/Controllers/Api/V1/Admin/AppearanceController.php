@@ -15,11 +15,22 @@ class AppearanceController extends Controller
 {
     public function show(): JsonResponse
     {
+        $draft = SiteConfig::draft();
+
         return response()->json([
             'success' => true,
-            'data' => SiteConfig::get(),
+            // the editor continues from the unpublished draft when there is one
+            'data' => $draft ?? SiteConfig::get(),
+            'has_draft' => $draft !== null,
             'defaults' => SiteConfig::defaults(),
         ]);
+    }
+
+    public function discardDraft(): JsonResponse
+    {
+        SiteConfig::discardDraft();
+
+        return response()->json(['success' => true, 'data' => SiteConfig::get(), 'has_draft' => false]);
     }
 
     public function update(Request $request): JsonResponse
@@ -37,6 +48,7 @@ class AppearanceController extends Controller
             'branding.logo' => 'nullable|string|max:500',
             'branding.logo_light' => 'nullable|string|max:500',
             'branding.favicon' => 'nullable|string|max:500',
+            'branding.preloader_enabled' => 'boolean',
 
             'shop' => 'nullable|array',
             'shop.free_shipping_threshold' => 'nullable|numeric|min:0|max:1000000',
@@ -48,6 +60,9 @@ class AppearanceController extends Controller
             'announcement.link_url' => 'nullable|string|max:500',
             'announcement.bg_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'announcement.text_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'announcement.starts_at' => 'nullable|date',
+            'announcement.ends_at' => 'nullable|date|after:announcement.starts_at',
+            'mode' => 'nullable|in:draft,publish',
 
             'header' => 'required|array',
             'header.sticky' => 'boolean',
@@ -139,25 +154,49 @@ class AppearanceController extends Controller
             'seo' => 'required|array',
             'seo.title' => 'nullable|string|max:120',
             'seo.description' => 'nullable|string|max:300',
+            'seo.meta_pixel_id' => ['nullable', 'string', 'max:24', 'regex:/^\d{8,20}$/'],
+            'seo.ga4_id' => ['nullable', 'string', 'max:24', 'regex:/^G-[A-Za-z0-9]{6,16}$/'],
+            'seo.gtm_id' => ['nullable', 'string', 'max:24', 'regex:/^GTM-[A-Za-z0-9]{4,12}$/'],
         ], $link('footer.columns.*.links')), [
             'contact.map_url.regex' => 'ম্যাপের লিংক Google Maps এর embed লিংক হতে হবে (https://www.google.com/maps/embed?...)।',
+            'seo.meta_pixel_id.regex' => 'Meta Pixel ID শুধু সংখ্যার হতে হবে (যেমন: 123456789012345)।',
+            'seo.ga4_id.regex' => 'Google Analytics ID অবশ্যই G- দিয়ে শুরু হতে হবে (যেমন: G-XXXXXXXXXX)।',
+            'seo.gtm_id.regex' => 'Google Tag Manager ID অবশ্যই GTM- দিয়ে শুরু হতে হবে (যেমন: GTM-XXXXXXX)।',
             'size_charts.*.name.required' => 'প্রতিটি সাইজ চার্টের একটা নাম দিন।',
             'size_charts.*.columns.min' => 'সাইজ চার্টে অন্তত ২টা কলাম লাগবে।',
             'size_charts.*.columns.*.required' => 'সাইজ চার্টের কোনো কলামের নাম খালি রাখা যাবে না।',
             'size_charts.*.rows.max' => 'একটা সাইজ চার্টে সর্বোচ্চ ৩০টা সারি রাখা যায়।',
+            'announcement.ends_at.after' => 'ঘোষণা বারের শেষের সময় শুরুর সময়ের পরে হতে হবে।',
         ]);
 
-        $config = SiteConfig::save($this->relativizeOwnUrls($validated, $request));
+        $mode = $validated['mode'] ?? 'publish';
+        unset($validated['mode']);
+        foreach (['starts_at', 'ends_at'] as $f) {
+            $validated['announcement'][$f] = \App\Support\Schedule::parse($validated['announcement'][$f] ?? null)?->toIso8601String();
+        }
+        $data = $this->relativizeOwnUrls($validated, $request);
+
+        if ($mode === 'draft') {
+            // saved for the preview only; visitors still see the published site
+            return response()->json(['success' => true, 'message' => 'ড্রাফট সেভ হয়েছে', 'data' => SiteConfig::saveDraft($data), 'has_draft' => true]);
+        }
+
+        if (! \App\Models\ContentRevision::where('key', 'appearance')->exists()) {
+            \App\Models\ContentRevision::record('appearance', SiteConfig::get(), null, 'শুরুর অবস্থা');
+        }
+        $config = SiteConfig::save($data);
+        SiteConfig::discardDraft();
+        \App\Models\ContentRevision::record('appearance', $config, $request->user()?->id, 'প্রকাশ');
 
         ActivityLog::create([
             'user_id' => $request->user()?->id,
             'action' => 'update_appearance',
-            'description' => 'Updated site appearance (logo, header, footer, contact)',
+            'description' => 'Published site appearance (logo, header, footer, contact)',
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
-        return response()->json(['success' => true, 'message' => 'সাইট আপডেট হয়েছে', 'data' => $config]);
+        return response()->json(['success' => true, 'message' => 'সাইটে প্রকাশ হয়েছে', 'data' => $config, 'has_draft' => false]);
     }
 
     /**

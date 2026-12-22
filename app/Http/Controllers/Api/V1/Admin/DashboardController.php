@@ -86,8 +86,47 @@ class DashboardController extends Controller
                     ->take(6)
                     ->get(['id', 'name', 'slug', 'sku', 'stock', 'price', 'sale_price', 'featured_image', 'category_id']),
                 'recent_activities' => ActivityLog::with('user:id,name')->latest()->take(6)->get(),
+                'today' => $this->todayWork(),
+                'setup' => $this->setupChecklist(),
             ],
         ]);
+    }
+
+    /** The jobs waiting right now, with the ids needed to do them in one click. */
+    private function todayWork(): array
+    {
+        $pendingIds = Order::where('order_status', 'pending')->oldest()->limit(200)->pluck('id');
+
+        return [
+            'to_confirm' => Order::where('order_status', 'pending')->count(),
+            'to_confirm_ids' => $pendingIds,
+            'to_book' => Order::whereIn('order_status', ['confirmed', 'processing', 'ready_to_ship'])
+                ->whereDoesntHave('shipments', fn ($q) => $q->whereNotIn('status', ['returned', 'cancelled']))
+                ->count(),
+            'in_transit' => \App\Models\Shipment::whereNotIn('status', \App\Services\SteadfastCourier::FINAL)->count(),
+            'out_of_stock' => Product::where('status', 'published')->where('stock', '<=', 0)->count(),
+            'orders_today' => Order::whereDate('created_at', Carbon::today())->count(),
+        ];
+    }
+
+    /** One-time setup steps before going live; each says whether it is done and where to fix it. */
+    private function setupChecklist(): array
+    {
+        $s = \App\Models\SiteSetting::whereIn('key', ['invoice_phone', 'invoice_address'])->pluck('value', 'key');
+        $contact = \App\Support\SiteConfig::get()['contact'] ?? [];
+        $phone = trim((string) ($contact['phone'] ?? ''));
+        $email = trim((string) ($contact['email'] ?? ''));
+        // empty, or still the placeholder that ships with the theme
+        $demo = fn (string $v) => $v === '' || str_contains(preg_replace('/\D+/', '', $v), '1700000000') || str_contains(strtolower($v), 'example');
+        $untouchedPages = \App\Models\Page::whereColumn('updated_at', 'created_at')->count();
+
+        return [
+            ['key' => 'courier', 'done' => app(\App\Services\SteadfastCourier::class)->isConfigured(), 'to' => '/admin/logistics'],
+            ['key' => 'email', 'done' => (bool) (app(\App\Services\StoreMailer::class)->status()['ready'] ?? false), 'to' => '/admin/email-templates'],
+            ['key' => 'contact', 'done' => ! $demo($phone) && ! $demo($email), 'to' => '/admin/appearance?tab=contact'],
+            ['key' => 'invoice', 'done' => trim((string) ($s['invoice_phone'] ?? '')) !== '' && trim((string) ($s['invoice_address'] ?? '')) !== '', 'to' => '/admin/settings'],
+            ['key' => 'pages', 'done' => $untouchedPages === 0, 'count' => $untouchedPages, 'to' => '/admin/content'],
+        ];
     }
 
     public function badges(): JsonResponse

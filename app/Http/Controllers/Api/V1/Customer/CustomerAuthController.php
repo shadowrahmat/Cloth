@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
 use App\Models\User;
-use App\Support\GuestSession;
+use App\Models\Wishlist;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class CustomerAuthController extends Controller
@@ -18,7 +18,7 @@ class CustomerAuthController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users',
-            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            'password' => 'required|string|min:6|confirmed',
             'phone' => 'nullable|string|max:20',
         ]);
 
@@ -33,7 +33,17 @@ class CustomerAuthController extends Controller
 
         $token = $user->createToken('customer-token', ['customer'])->plainTextToken;
 
-        GuestSession::mergeInto($user, $request);
+        // Merge guest cart if session_id provided
+        if ($sessionId = $request->header('X-Session-ID')) {
+            $guestCart = Cart::where('session_id', $sessionId)->first();
+            if ($guestCart) {
+                $guestCart->update(['user_id' => $user->id]);
+            }
+            $guestWishlist = Wishlist::where('session_id', $sessionId)->first();
+            if ($guestWishlist) {
+                $guestWishlist->update(['user_id' => $user->id]);
+            }
+        }
 
         return response()->json([
             'success' => true,
@@ -58,13 +68,13 @@ class CustomerAuthController extends Controller
 
         $user = User::where('email', $request->email)->first();
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
+        if (!$user || !Hash::check($request->password, $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['Invalid credentials.'],
             ]);
         }
 
-        if (! $user->is_active) {
+        if (!$user->is_active) {
             return response()->json([
                 'success' => false,
                 'message' => 'Your account has been deactivated.',
@@ -73,7 +83,17 @@ class CustomerAuthController extends Controller
 
         $token = $user->createToken('customer-token', ['customer'])->plainTextToken;
 
-        GuestSession::mergeInto($user, $request);
+        // Merge guest cart if session_id provided
+        if ($sessionId = $request->header('X-Session-ID')) {
+            $guestCart = Cart::where('session_id', $sessionId)->first();
+            if ($guestCart) {
+                $guestCart->update(['user_id' => $user->id]);
+            }
+            $guestWishlist = Wishlist::where('session_id', $sessionId)->first();
+            if ($guestWishlist) {
+                $guestWishlist->update(['user_id' => $user->id]);
+            }
+        }
 
         return response()->json([
             'success' => true,
@@ -92,7 +112,6 @@ class CustomerAuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
-
         return response()->json([
             'success' => true,
             'user' => [
@@ -113,7 +132,7 @@ class CustomerAuthController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:20',
-            'password' => ['nullable', 'string', Password::defaults()],
+            'password' => 'nullable|string|min:6',
         ]);
 
         $user->name = $request->name;

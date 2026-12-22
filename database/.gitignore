@@ -1,1 +1,3 @@
 *.sqlite*
+# MySQL dumps hold customer data (emails, orders, password hashes): never commit them
+/sql/*.sql

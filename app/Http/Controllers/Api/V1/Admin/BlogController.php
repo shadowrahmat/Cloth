@@ -50,11 +50,12 @@ class BlogController extends Controller
     {
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'slug' => 'nullable|string|max:255|unique:blog_posts,slug',
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'unique:blog_posts,slug'],
             'category_id' => 'nullable|exists:blog_categories,id',
             'featured_image' => 'nullable|string',
             'excerpt' => 'nullable|string',
-            'content' => 'required|string',
+            'content' => 'nullable|string',
+            'blocks' => 'nullable|array|max:200', // cleaned by the BlogPost model (HasContentBlocks)
             'status' => 'required|in:draft,published,scheduled',
             'published_at' => 'nullable|date',
             'seo_title' => 'nullable|string|max:255',
@@ -62,7 +63,19 @@ class BlogController extends Controller
         ]);
 
         if (empty($validated['slug'])) {
-            $validated['slug'] = Str::slug($validated['title']);
+            // Str::slug() drops Bangla letters, so a Bangla title would give an empty link.
+            $base = Str::slug($validated['title']) ?: 'post-' . now()->format('ymd');
+            $slug = $base;
+            for ($n = 2; BlogPost::where('slug', $slug)->exists(); $n++) {
+                $slug = "{$base}-{$n}";
+            }
+            $validated['slug'] = $slug;
+        }
+        if (array_key_exists('blocks', $validated)) {
+            unset($validated['content']); // the model writes content from the blocks
+        }
+        if ($validated['status'] === 'published' && empty($validated['published_at'])) {
+            $validated['published_at'] = now();
         }
 
         $validated['author_id'] = $request->user()?->id;
@@ -82,16 +95,27 @@ class BlogController extends Controller
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'slug' => 'nullable|string|max:255|unique:blog_posts,slug,' . $post->id,
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'unique:blog_posts,slug,' . $post->id],
             'category_id' => 'nullable|exists:blog_categories,id',
             'featured_image' => 'nullable|string',
             'excerpt' => 'nullable|string',
-            'content' => 'required|string',
+            'content' => 'nullable|string',
+            'blocks' => 'nullable|array|max:200', // cleaned by the BlogPost model (HasContentBlocks)
             'status' => 'required|in:draft,published,scheduled',
             'published_at' => 'nullable|date',
             'seo_title' => 'nullable|string|max:255',
             'seo_description' => 'nullable|string',
         ]);
+
+        if (empty($validated['slug'])) {
+            unset($validated['slug']); // keep the existing link
+        }
+        if (array_key_exists('blocks', $validated)) {
+            unset($validated['content']);
+        }
+        if ($validated['status'] === 'published' && empty($validated['published_at']) && ! $post->published_at) {
+            $validated['published_at'] = now();
+        }
 
         $post->update($validated);
 

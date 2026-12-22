@@ -39,6 +39,7 @@ class MessageController extends Controller
         return response()->json([
             'success' => true,
             'data' => $messages,
+            'counts' => ContactMessage::selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
         ]);
     }
 

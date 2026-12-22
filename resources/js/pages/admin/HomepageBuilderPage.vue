@@ -1,12 +1,25 @@
 <template>
-  <div class="space-y-5 max-w-5xl">
+  <div :class="['space-y-5 max-w-5xl transition-[margin] duration-300', previewOpen && 'xl:mr-[min(860px,56vw)]']">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
       <div>
         <h2 class="text-xl font-bold tracking-tight text-admin-text">হোমপেজ বিল্ডার</h2>
-        <p class="text-xs text-admin-muted mt-0.5">হোমপেজের প্রতিটা সেকশনের লেখা, ছবি আর পণ্য এখান থেকে বদলান। তীর দিয়ে ক্রম বদলান, সুইচ দিয়ে লুকান।</p>
+        <p class="text-xs text-admin-muted mt-0.5">লেখা, ছবি আর পণ্য বদলান — আগে ড্রাফটে থাকে, প্রিভিউ দেখে “প্রকাশ করুন” চাপলে সাইটে যায়। টেনে বা তীর দিয়ে ক্রম বদলান।</p>
       </div>
-      <a href="/" target="_blank" rel="noopener" class="adm-btn shrink-0"><ExternalLink :size="15" /> হোমপেজ দেখুন</a>
+      <div class="flex flex-wrap gap-2 shrink-0">
+        <button type="button" class="adm-btn" @click="historyOpen = true"><History :size="15" /> ভার্সন</button>
+        <button type="button" class="adm-btn" @click="previewOpen = true"><Eye :size="15" /> লাইভ প্রিভিউ</button>
+        <a href="/" target="_blank" rel="noopener" class="adm-btn adm-btn-ghost" title="প্রকাশিত হোমপেজ নতুন ট্যাবে"><ExternalLink :size="15" /></a>
+      </div>
+    </div>
+
+    <!-- unpublished changes -->
+    <div v-if="draftCount" class="sticky top-2 z-20 flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 shadow-sm">
+      <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true"></span>
+      <p class="flex-1 min-w-[200px] text-[13px]"><strong>{{ bnNumber(draftCount) }}টি সেকশনে অপ্রকাশিত পরিবর্তন</strong> — ক্রেতারা এখনো আগেরটা দেখছে।</p>
+      <button type="button" class="adm-btn" @click="previewOpen = true"><Eye :size="15" /> প্রিভিউ</button>
+      <button type="button" class="adm-btn adm-btn-ghost" :disabled="publishing" @click="discardAll">বাতিল করুন</button>
+      <button type="button" class="adm-btn adm-btn-primary" :disabled="publishing" @click="publishAll"><Send :size="15" /> {{ publishing ? 'প্রকাশ হচ্ছে…' : 'প্রকাশ করুন' }}</button>
     </div>
 
     <router-link to="/admin/appearance" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#EEF6F1] border border-[#CFE3D7] text-[13px] text-admin-sidebar hover:bg-[#E3F1E9]">
@@ -18,23 +31,30 @@
     <div class="adm-card overflow-hidden">
       <div v-if="loading" class="p-4 space-y-2"><div v-for="n in 8" :key="n" class="h-16 rounded-lg bg-admin-bg animate-pulse"></div></div>
       <ol v-else>
-        <li v-for="(section, index) in sections" :key="section.id" :class="['flex items-center gap-4 px-4 sm:px-5 py-3.5 border-b border-admin-border last:border-b-0', !section.is_active && 'bg-admin-bg/60']">
-          <span class="w-7 text-center text-[12px] font-semibold text-admin-muted tabular-nums">{{ bnNumber(index + 1) }}</span>
-          <span :class="['w-10 h-10 rounded-lg flex items-center justify-center shrink-0', section.is_active ? 'bg-[#EEF6F1] text-admin-sidebar' : 'bg-white text-admin-muted border border-admin-border']">
+        <li v-for="(section, index) in sections" :key="section.id" v-bind="drag.item(index)" :class="['flex items-center gap-3 sm:gap-4 px-3 sm:px-5 py-3.5 border-b border-admin-border last:border-b-0 bg-white transition-opacity', !eff(section).is_active && '!bg-admin-bg/60', drag.classes(index)]">
+          <span data-drag-handle class="hidden sm:flex w-6 h-9 items-center justify-center text-admin-muted cursor-grab active:cursor-grabbing" title="টেনে ক্রম বদলান"><GripVertical :size="16" /></span>
+          <span class="w-6 text-center text-[12px] font-semibold text-admin-muted tabular-nums">{{ bnNumber(index + 1) }}</span>
+          <span :class="['w-10 h-10 rounded-lg flex items-center justify-center shrink-0', eff(section).is_active ? 'bg-[#EEF6F1] text-admin-sidebar' : 'bg-white text-admin-muted border border-admin-border']">
             <component :is="meta(section).icon" :size="19" :stroke-width="1.8" />
           </span>
           <button type="button" class="min-w-0 flex-1 text-left" @click="openEdit(section)">
-            <span :class="['block text-[14px] font-semibold truncate', section.is_active ? 'text-admin-text' : 'text-admin-muted']">{{ meta(section).name }}</span>
-            <span class="block text-[12px] text-admin-muted truncate">{{ meta(section).desc }}</span>
+            <span :class="['flex items-center gap-2 text-[14px] font-semibold', eff(section).is_active ? 'text-admin-text' : 'text-admin-muted']">
+              <span class="truncate">{{ meta(section).name }}</span>
+              <span v-if="section.draft" class="adm-chip bg-amber-50 text-amber-700 shrink-0">ড্রাফট</span>
+            </span>
+            <span class="flex items-center gap-2 text-[12px] text-admin-muted">
+              <span v-if="eff(section).starts_at || eff(section).ends_at" :class="['adm-chip shrink-0', scheduleStatus(eff(section).starts_at, eff(section).ends_at).chip]">{{ scheduleStatus(eff(section).starts_at, eff(section).ends_at).text }}</span>
+              <span class="truncate">{{ meta(section).desc }}</span>
+            </span>
           </button>
           <div class="flex items-center gap-1 shrink-0">
-            <button v-can="'update_cms'" type="button" class="hb-icon" :disabled="index === 0" @click="move(index, -1)" title="ওপরে নিন" aria-label="ওপরে নিন"><ArrowUp :size="16" /></button>
-            <button v-can="'update_cms'" type="button" class="hb-icon" :disabled="index === sections.length - 1" @click="move(index, 1)" title="নিচে নিন" aria-label="নিচে নিন"><ArrowDown :size="16" /></button>
-            <label class="ml-2 mr-1 flex items-center gap-2 cursor-pointer" :title="section.is_active ? 'সাইটে দেখাচ্ছে — বন্ধ করতে ক্লিক করুন' : 'লুকানো — চালু করতে ক্লিক করুন'">
-              <input v-can="'update_cms'" type="checkbox" class="hb-switch" :checked="section.is_active" @change="toggleActive(section)" :aria-label="meta(section).name + ' সাইটে দেখান'" />
-              <span class="hidden sm:inline text-[12px] w-9 text-admin-muted">{{ section.is_active ? 'চালু' : 'বন্ধ' }}</span>
+            <button v-if="!previewOpen" type="button" class="hb-icon" :disabled="index === 0" @click="move(index, -1)" title="ওপরে নিন" aria-label="ওপরে নিন"><ArrowUp :size="16" /></button>
+            <button v-if="!previewOpen" type="button" class="hb-icon" :disabled="index === sections.length - 1" @click="move(index, 1)" title="নিচে নিন" aria-label="নিচে নিন"><ArrowDown :size="16" /></button>
+            <label class="ml-2 mr-1 flex items-center gap-2 cursor-pointer" :title="eff(section).is_active ? 'দেখাচ্ছে — বন্ধ করতে ক্লিক করুন (প্রকাশের পরে সাইটে বদলাবে)' : 'লুকানো — চালু করতে ক্লিক করুন (প্রকাশের পরে সাইটে বদলাবে)'">
+              <input type="checkbox" class="hb-switch" :checked="eff(section).is_active" @change="toggleActive(section)" :aria-label="meta(section).name + ' দেখান'" />
+              <span v-if="!previewOpen" class="hidden sm:inline text-[12px] w-9 text-admin-muted">{{ eff(section).is_active ? 'চালু' : 'বন্ধ' }}</span>
             </label>
-            <button v-can="'update_cms'" type="button" class="adm-btn" @click="openEdit(section)"><Pencil :size="14" /> এডিট</button>
+            <button type="button" class="adm-btn" :title="previewOpen ? 'এডিট' : undefined" @click="openEdit(section)"><Pencil :size="14" /><span v-if="!previewOpen"> এডিট</span></button>
           </div>
         </li>
       </ol>
@@ -46,48 +66,158 @@
 
         <!-- ---------------------------------------------- hero -->
         <template v-if="editing.type === 'hero'">
-          <div class="flex flex-wrap items-end justify-between gap-3">
-            <p class="text-[12.5px] text-admin-muted max-w-xl">প্রতিটা স্লাইডে একটা বড় ছবি, শিরোনাম, ছোট লেখা আর বোতাম থাকে। ছবি ১৯২০×১০৮০ (১৬:৯) মাপের হলে সবচেয়ে ভালো দেখায়। মোবাইলের জন্য আলাদা খাড়া ছবি দিতে পারেন।</p>
-            <label class="flex items-center gap-2 text-[12.5px]">প্রতি স্লাইড
-              <select v-model.number="form.content.seconds" class="adm-input !w-24 !py-1.5">
-                <option v-for="s in [4, 5, 6, 7, 8, 10]" :key="s" :value="s">{{ bnNumber(s) }} সেকেন্ড</option>
-              </select>
-            </label>
-          </div>
+          <p class="text-[12.5px] text-admin-muted">৩টি স্লাইড, প্রতিটি ৬ সেকেন্ড পর বদলায় (মাউস রাখলে থামে)। <strong>মডেলের কাট-আউট</strong>: স্বচ্ছ ব্যাকগ্রাউন্ডের WebP, ১০০০×২৬০০, পা নিচ থেকে একটু (৪%) ওপরে। কাট-আউট না দিলে সাধারণ ছবিটা পুরো কার্ড জুড়ে দেখায়।</p>
           <div class="space-y-3">
-            <div v-for="(slide, i) in form.content.slides" :key="slide._k" class="rounded-xl border border-admin-border overflow-hidden">
+            <div v-for="(slide, i) in form.content.slides" :key="slide._k" v-bind="slideDrag.item(i)" :class="['rounded-xl border border-admin-border overflow-hidden bg-white transition-opacity', slideDrag.classes(i)]">
               <div class="flex items-center gap-3 px-4 py-2.5 bg-admin-bg border-b border-admin-border">
-                <span class="w-14 h-8 rounded bg-white overflow-hidden shrink-0 border border-admin-border"><img v-if="slide.image" :src="slide.image" alt="" class="w-full h-full object-cover" /></span>
+                <span data-drag-handle class="text-admin-muted cursor-grab active:cursor-grabbing" title="টেনে ক্রম বদলান"><GripVertical :size="16" /></span>
+                <span v-if="slide.starts_at || slide.ends_at" :class="['adm-chip', scheduleStatus(slide.starts_at, slide.ends_at).chip]">{{ scheduleStatus(slide.starts_at, slide.ends_at).text }}</span>
+                <span class="w-14 h-8 rounded overflow-hidden shrink-0 border border-admin-border" :style="{ background: slide.tint || '#EFEBE4' }"><img v-if="slide.model_image || slide.image" :src="slide.model_image || slide.image" alt="" class="w-full h-full object-contain" /></span>
                 <span class="flex-1 min-w-0 font-semibold truncate">{{ bnNumber(i + 1) }}. {{ slide.tab || slide.title || 'নতুন স্লাইড' }}</span>
                 <button type="button" class="hb-icon" :disabled="i === 0" @click="moveIn(form.content.slides, i, -1)" aria-label="ওপরে"><ArrowUp :size="15" /></button>
                 <button type="button" class="hb-icon" :disabled="i === form.content.slides.length - 1" @click="moveIn(form.content.slides, i, 1)" aria-label="নিচে"><ArrowDown :size="15" /></button>
-                <button type="button" class="hb-icon hover:!text-rose-600" :disabled="form.content.slides.length === 1" @click="form.content.slides.splice(i, 1)" title="স্লাইড মুছুন" aria-label="স্লাইড মুছুন"><Trash2 :size="15" /></button>
               </div>
               <div class="p-4 grid sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2 grid sm:grid-cols-2 gap-4">
-                  <div><p class="adm-label">বড় ছবি (কম্পিউটার) <span class="text-rose-600">*</span></p><MediaPicker v-model="slide.image" /></div>
-                  <div><p class="adm-label">মোবাইলের ছবি <span class="font-normal text-admin-muted">(ঐচ্ছিক)</span></p><MediaPicker v-model="slide.mobile_image" /></div>
+                  <div><p class="adm-label">মডেলের কাট-আউট (স্বচ্ছ WebP)</p><MediaPicker v-model="slide.model_image" /></div>
+                  <div><p class="adm-label">সাধারণ ছবি <span class="font-normal text-admin-muted">(কাট-আউট না থাকলে)</span></p><MediaPicker v-model="slide.image" /></div>
                 </div>
-                <div><label class="adm-label">শিরোনাম</label><input v-model="slide.title" class="adm-input" maxlength="80" placeholder="যেমন: Own the Rain" /></div>
-                <div><label class="adm-label">নিচের ট্যাবের নাম</label><input v-model="slide.tab" class="adm-input" maxlength="40" placeholder="যেমন: আউটডোর জ্যাকেট" /></div>
+                <div><label class="adm-label">ট্যাগ / ট্যাবের নাম</label><input v-model="slide.tab" class="adm-input" maxlength="40" placeholder="যেমন: আউটডোর জ্যাকেট" /></div>
+                <div><label class="adm-label">পটভূমির রং</label><div class="flex gap-2"><input :value="slide.tint || '#EFEBE4'" @input="slide.tint = $event.target.value" type="color" class="h-10 w-12 rounded border border-admin-border" aria-label="পটভূমির রং" /><input v-model="slide.tint" class="adm-input font-mono text-[12.5px]" placeholder="#EFEBE4" /></div></div>
+                <div><label class="adm-label">শিরোনাম — লাইন ১</label><input v-model="slide.title" class="adm-input" maxlength="60" placeholder="Own the" /></div>
+                <div><label class="adm-label">শিরোনাম — লাইন ২ <span class="font-normal text-admin-muted">(বাঁকা অক্ষরে)</span></label><input v-model="slide.title_2" class="adm-input" maxlength="40" placeholder="খালি = লাইন ১-এর শেষ শব্দ" /></div>
                 <div class="sm:col-span-2"><label class="adm-label">ছোট লেখা</label><textarea v-model="slide.subtitle" rows="2" class="adm-input" maxlength="250"></textarea></div>
-                <div><label class="adm-label">বোতামের লেখা <span class="font-normal text-admin-muted">(খালি = বোতাম নেই)</span></label><input v-model="slide.cta" class="adm-input" maxlength="40" /></div>
+                <div><label class="adm-label">বোতামের লেখা</label><input v-model="slide.cta" class="adm-input" maxlength="40" placeholder="কালেকশন দেখুন" /></div>
                 <div><label class="adm-label">বোতামের লিংক</label><input v-model="slide.link" class="adm-input font-mono text-[12.5px]" placeholder="/collection/panjabi" /></div>
+                <div class="sm:col-span-2"><label class="adm-label">ছবিতে দেখানো পণ্য</label><ProductSelect v-model="slide.product_slug" :products="allProducts" /></div>
+                <div><label class="adm-label">বিন্দুর অবস্থান — বাম থেকে (%)</label><input v-model.number="slide.hotspot_x" type="number" min="0" max="100" class="adm-input" placeholder="52" /></div>
+                <div><label class="adm-label">বিন্দুর অবস্থান — ওপর থেকে (%)</label><input v-model.number="slide.hotspot_y" type="number" min="0" max="100" class="adm-input" placeholder="46" /></div>
+                <div class="sm:col-span-2"><ScheduleFields v-model:start="slide.starts_at" v-model:end="slide.ends_at" label="এই স্লাইড কখন দেখাবে" /></div>
               </div>
             </div>
           </div>
-          <button v-if="form.content.slides.length < 6" type="button" class="adm-btn" @click="addSlide"><Plus :size="15" /> নতুন স্লাইড যোগ করুন</button>
+          <button v-if="form.content.slides.length < 3" type="button" class="adm-btn" @click="addSlide"><Plus :size="15" /> নতুন স্লাইড যোগ করুন</button>
           <p v-if="slideError" class="adm-error">{{ slideError }}</p>
+        </template>
+
+        <!-- ---------------------------------------------- marquee -->
+        <template v-else-if="editing.type === 'marquee'">
+          <div><label class="adm-label">লেখাগুলো (প্রতি লাইনে একটা)</label><textarea v-model="form.content.items_text" rows="6" class="adm-input" placeholder="প্রিমিয়াম কটন&#10;২৬০ GSM হেভিওয়েট"></textarea></div>
+          <p class="adm-help">কালো ব্যান্ডে ডান থেকে বামে ঘুরতে থাকে, মাঝে ছোট তারা চিহ্ন। ছোট লেখা দিলে ভালো দেখায়।</p>
+        </template>
+
+        <!-- ---------------------------------------------- spotlight -->
+        <template v-else-if="editing.type === 'spotlight'">
+          <div><label class="adm-label">কোন পণ্য</label><ProductSelect v-model="form.content.product_slug" :products="allProducts" empty="নিজে থেকে (সবচেয়ে বেশি সাইজ/রং থাকা নতুন পণ্য)" /></div>
+          <div><label class="adm-label">ছোট বিবরণ <span class="font-normal text-admin-muted">(খালি = পণ্যের ছোট বিবরণ)</span></label><textarea v-model="form.content.description" rows="2" class="adm-input"></textarea></div>
+          <div class="grid sm:grid-cols-3 gap-4">
+            <div><label class="adm-label">সাদা ট্যাগ</label><input v-model="form.content.tag_1" class="adm-input" placeholder="২৬০ GSM কটন" /></div>
+            <div><label class="adm-label">কালো ট্যাগ</label><input v-model="form.content.tag_2" class="adm-input" placeholder="ড্রপ-শোল্ডার ব্যাগি ফিট" /></div>
+            <div><label class="adm-label">ঘোরানো লেখা (ইংরেজি)</label><input v-model="form.content.ring_text" class="adm-input" placeholder="HEAVYWEIGHT COTTON • 260 GSM • …" /></div>
+          </div>
+          <div><p class="adm-label">৩টি সুবিধা</p><div class="grid sm:grid-cols-3 gap-3"><input v-for="n in 3" :key="n" v-model="form.content.features[n - 1]" class="adm-input" :aria-label="`সুবিধা ${n}`" /></div></div>
+          <div>
+            <p class="adm-label">রং অনুযায়ী ছবি ও পটভূমি <span class="font-normal text-admin-muted">(ঐচ্ছিক — রঙের নাম ভ্যারিয়েন্টের রঙের নামের মতো হবে)</span></p>
+            <div v-if="spotColors.length" class="grid sm:grid-cols-2 gap-3">
+              <div v-for="c in spotColors" :key="c.name" class="rounded-xl border border-admin-border p-3 space-y-2">
+                <p class="font-semibold flex items-center gap-2"><span class="w-4 h-4 rounded-full border border-admin-border" :style="{ background: c.code }"></span>{{ c.name }}</p>
+                <div class="flex gap-2"><input :value="colorOverride(c.name).tint || '#EFEBE4'" @input="colorOverride(c.name).tint = $event.target.value" type="color" class="h-10 w-12 rounded border border-admin-border" aria-label="পটভূমির রং" /><input v-model="colorOverride(c.name).tint" class="adm-input font-mono text-[12.5px]" placeholder="খালি = রং থেকে নিজে" /></div>
+                <MediaPicker v-model="colorOverride(c.name).image" />
+              </div>
+            </div>
+            <p v-else class="adm-help">এই পণ্যের ভ্যারিয়েন্টে কোনো রং দেওয়া নেই — শুধু সাইজ দেখাবে।</p>
+          </div>
+        </template>
+
+        <!-- ---------------------------------------------- brand statement -->
+        <template v-else-if="editing.type === 'brand_statement'">
+          <div><label class="adm-label">ছোট উপরের লেখা</label><input v-model="form.content.eyebrow" class="adm-input" placeholder="DRAWER-এর কথা" /></div>
+          <div><label class="adm-label">বড় লেখা</label><textarea v-model="form.content.text" rows="3" class="adm-input"></textarea></div>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="adm-label">লিংকের লেখা</label><input v-model="form.content.link_text" class="adm-input" placeholder="আমাদের গল্প পড়ুন" /></div>
+            <div><label class="adm-label">লিংক</label><input v-model="form.content.link" class="adm-input font-mono text-[12.5px]" placeholder="/about" /></div>
+          </div>
+        </template>
+
+        <!-- ---------------------------------------------- shop the look (Editorial Runway) -->
+        <template v-else-if="editing.type === 'shop_the_look'">
+          <p class="text-[12.5px] text-admin-muted">৪টি লুকের 3D রানওয়ে ও ২×২ প্রোডাক্ট গ্রিড। যেকোনো লুকের মডেলের ছবি বা পণ্য খালি রাখলে ওয়েবসাইটের আসল প্রোডাক্ট ও ডিফল্ট মডেল দেখাবে।</p>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="adm-label">উপরের ছোট লেখা (Eyebrow)</label><input v-model="form.content.eyebrow" class="adm-input" maxlength="80" placeholder="WINTER EDITORIAL — STUDIO" /></div>
+            <div><label class="adm-label">মূল শিরোনাম</label><input v-model="form.content.heading" class="adm-input" maxlength="80" placeholder="THE ART OF WINTER" /></div>
+            <div class="sm:col-span-2"><label class="adm-label">সাবটাইটেল</label><input v-model="form.content.description" class="adm-input" maxlength="200" placeholder="Timeless layers, refined textures, and effortless silhouettes." /></div>
+            <div><label class="adm-label">বোতামের লেখা (CTA)</label><input v-model="form.content.cta_label" class="adm-input" maxlength="40" placeholder="SHOP NOW" /></div>
+          </div>
+
+          <div class="space-y-4">
+            <div v-for="(lk, li) in form.content.looks" :key="li" class="rounded-xl border border-admin-border overflow-hidden bg-white">
+              <div class="flex items-center justify-between gap-3 px-4 py-2.5 bg-admin-bg border-b border-admin-border">
+                <span class="font-semibold text-[13px]">লুক ০{{ bnNumber(li + 1) }}{{ lk.name ? ` — ${lk.name}` : '' }}</span>
+                <span v-if="lk.tag" class="adm-chip bg-white border border-admin-border text-admin-muted">{{ lk.tag }}</span>
+              </div>
+              <div class="p-4 grid sm:grid-cols-[200px_1fr] gap-4">
+                <div>
+                  <p class="adm-label">মডেল কাট-আউট (স্বচ্ছ WebP)</p>
+                  <MediaPicker v-model="lk.model_image" />
+                </div>
+                <div class="space-y-3">
+                  <div class="grid sm:grid-cols-2 gap-3">
+                    <div><label class="adm-label">লুকের নাম</label><input v-model="lk.name" class="adm-input" maxlength="80" placeholder="Flannel Plaid Winter Layer" /></div>
+                    <div><label class="adm-label">ট্যাগ</label><input v-model="lk.tag" class="adm-input" maxlength="40" placeholder="Casual Layered" /></div>
+                  </div>
+                  <div>
+                    <p class="adm-label">এই লুকের ৪টি পণ্য <span class="font-normal text-admin-muted">(খালি রাখলে অটো স্টোর প্রোডাক্ট আসবে)</span></p>
+                    <div class="grid sm:grid-cols-2 gap-2">
+                      <ProductSelect v-for="pi in 4" :key="pi" v-model="lk.product_slugs[pi - 1]" :products="allProducts" :empty="`পণ্য ${bnNumber(pi)} (অটো)`" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ---------------------------------------------- promise -->
+        <template v-else-if="editing.type === 'promise'">
+          <div class="grid sm:grid-cols-3 gap-4">
+            <div><label class="adm-label">ছোট উপরের লেখা</label><input v-model="form.content.eyebrow" class="adm-input" placeholder="আমাদের প্রতিশ্রুতি" /></div>
+            <div class="sm:col-span-2"><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="সততা ও মানের প্রতিশ্রুতি" /></div>
+          </div>
+          <div>
+            <p class="adm-label">৪টি সংখ্যা (স্ক্রল করলে ০ থেকে গুনে ওঠে)</p>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div v-for="n in 4" :key="n" class="rounded-xl border border-admin-border p-3 grid grid-cols-2 gap-2">
+                <input v-model="form.content.stats[n - 1].number" class="adm-input font-serif" placeholder="সংখ্যা, যেমন ২৬০" :aria-label="`সংখ্যা ${n}`" />
+                <input v-model="form.content.stats[n - 1].suffix" class="adm-input" placeholder="শেষে, যেমন  GSM" :aria-label="`সংখ্যা ${n}-এর শেষের লেখা`" />
+                <input v-model="form.content.stats[n - 1].label" class="adm-input col-span-2" placeholder="নিচের লেখা" :aria-label="`সংখ্যা ${n}-এর লেখা`" />
+              </div>
+            </div>
+          </div>
         </template>
 
         <!-- ---------------------------------------------- category grid -->
         <template v-else-if="editing.type === 'category_grid'">
           <div class="grid sm:grid-cols-2 gap-4">
-            <div><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="কিউরেটেড ক্যাটাগরি সমূহ" /></div>
-            <div><label class="adm-label">ছোট লেখা</label><input v-model="form.content.description" class="adm-input" /></div>
+            <div><label class="adm-label">ছোট উপরের লেখা</label><input v-model="form.content.eyebrow" class="adm-input" placeholder="ক্যাটাগরি" /></div>
+            <div><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="আপনার স্টাইল খুঁজুন" /></div>
           </div>
-          <CategoryPicker v-model="form.content.categories" :all="allCategories" :max="8" empty-text="কিছু বাছাই না করলে প্রথম ৪টি মূল ক্যাটাগরি দেখাবে (ক্যাটাগরি পেজের ক্রম অনুযায়ী)। ৪টি বা ৮টি বাছলে সবচেয়ে সুন্দর দেখায়।" />
-          <p class="adm-help">ছবি আসে প্রতিটা ক্যাটাগরির নিজের ছবি থেকে — বদলাতে <router-link to="/admin/categories" class="text-admin-sidebar font-semibold hover:underline">ক্যাটাগরি</router-link> পেজে যান।</p>
+          <CategoryPicker v-model="form.content.categories" :all="allCategories" :max="4" empty-text="কিছু বাছাই না করলে প্রথম ৪টি মূল ক্যাটাগরি (যেগুলোতে পণ্য আছে) দেখাবে।" />
+          <div>
+            <p class="adm-label">৪টি কার্ডের নিজস্ব লেখা ও ছবি <span class="font-normal text-admin-muted">(ঐচ্ছিক — খালি ঘরে ক্যাটাগরির নিজের নাম, পণ্যের সংখ্যা ও ছবি আসে)</span></p>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div v-for="n in 4" :key="n" class="rounded-xl border border-admin-border p-3 space-y-2">
+                <p class="font-semibold">কার্ড {{ bnNumber(n) }}</p>
+                <div class="grid grid-cols-2 gap-2">
+                  <input v-model="form.content.cards[n - 1].name" class="adm-input" placeholder="নাম" :aria-label="`কার্ড ${n}: নাম`" />
+                  <input v-model="form.content.cards[n - 1].subline" class="adm-input" placeholder="ছোট লেখা" :aria-label="`কার্ড ${n}: ছোট লেখা`" />
+                  <input v-model="form.content.cards[n - 1].link" class="adm-input font-mono text-[12px]" placeholder="/category/…" :aria-label="`কার্ড ${n}: লিংক`" />
+                  <div class="flex gap-2"><input :value="form.content.cards[n - 1].tint || '#EFEBE4'" @input="form.content.cards[n - 1].tint = $event.target.value" type="color" class="h-10 w-12 rounded border border-admin-border shrink-0" :aria-label="`কার্ড ${n}: রং`" /><input v-model="form.content.cards[n - 1].tint" class="adm-input font-mono text-[12px]" placeholder="রং" /></div>
+                </div>
+                <p class="text-[12px] text-admin-muted">পণ্যের কাট-আউট (স্বচ্ছ WebP ৮০০×৮০০)</p>
+                <MediaPicker v-model="form.content.cards[n - 1].image" />
+              </div>
+            </div>
+          </div>
         </template>
 
         <!-- ---------------------------------------------- 3D carousel -->
@@ -118,37 +248,11 @@
         <!-- ---------------------------------------------- new arrivals + runway -->
         <template v-else-if="editing.type === 'new_arrivals'">
           <div class="grid sm:grid-cols-3 gap-4">
-            <div class="sm:col-span-2"><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="নতুন কালেকশন" /></div>
-            <div>
-              <label class="adm-label">কয়টি পণ্য</label>
-              <select v-model.number="form.content.limit" class="adm-input"><option v-for="n in [4, 8, 12]" :key="n" :value="n">{{ bnNumber(n) }}টি</option></select>
-            </div>
+            <div><label class="adm-label">ছোট উপরের লেখা</label><input v-model="form.content.eyebrow" class="adm-input" placeholder="নতুন এসেছে" /></div>
+            <div class="sm:col-span-2"><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="এই সপ্তাহের নতুন পোশাক" /></div>
           </div>
-          <p class="adm-help -mt-3">সবচেয়ে নতুন প্রকাশিত পণ্যগুলো নিজে থেকে আসে।</p>
+          <p class="adm-help -mt-3">সবচেয়ে নতুন ৮টি প্রকাশিত পণ্য নিজে থেকে আসে (মোবাইলে ৬টি)। ওপরে ক্যাটাগরি অনুযায়ী ফিল্টার থাকে।</p>
 
-          <div class="rounded-xl border border-admin-border">
-            <label class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer">
-              <span><span class="block font-semibold">রানওয়ে লুকবুক</span><span class="block text-[12px] text-admin-muted">নতুন পণ্যগুলো কালো পটভূমিতে, স্ক্রল করলে পাশে সরে যায়</span></span>
-              <input type="checkbox" class="hb-switch" :checked="form.content.show_runway !== false" @change="form.content.show_runway = $event.target.checked" />
-            </label>
-            <div v-if="form.content.show_runway !== false" class="px-4 pb-4 pt-1 grid sm:grid-cols-2 gap-4 border-t border-admin-border">
-              <p class="sm:col-span-2 text-[12px] text-admin-muted pt-3">খালি রাখলে ধূসর লেখাটাই দেখাবে।</p>
-              <div><label class="adm-label">ছোট উপরের লেখা</label><input v-model="form.content.runway.kicker" class="adm-input" :placeholder="RUNWAY_DEFAULTS.kicker" /></div>
-              <div><label class="adm-label">শিরোনাম</label><input v-model="form.content.runway.heading" class="adm-input" :placeholder="RUNWAY_DEFAULTS.heading" /></div>
-              <div><label class="adm-label">শুরুর কার্ড: ছোট লেখা</label><input v-model="form.content.runway.intro_kicker" class="adm-input" :placeholder="RUNWAY_DEFAULTS.intro_kicker" /></div>
-              <div><label class="adm-label">শুরুর কার্ড: শিরোনাম</label><input v-model="form.content.runway.intro_title" class="adm-input" :placeholder="RUNWAY_DEFAULTS.intro_title" /></div>
-              <div class="sm:col-span-2"><label class="adm-label">শুরুর কার্ড: লেখা</label><textarea v-model="form.content.runway.intro_text" rows="2" class="adm-input" :placeholder="RUNWAY_DEFAULTS.intro_text"></textarea></div>
-              <div><label class="adm-label">শেষের কার্ড: ছোট লেখা</label><input v-model="form.content.runway.outro_kicker" class="adm-input" :placeholder="RUNWAY_DEFAULTS.outro_kicker" /></div>
-              <div><label class="adm-label">শেষের কার্ড: শিরোনাম</label><input v-model="form.content.runway.outro_title" class="adm-input" :placeholder="RUNWAY_DEFAULTS.outro_title" /></div>
-              <div class="sm:col-span-2"><label class="adm-label">শেষের কার্ড: লেখা</label><textarea v-model="form.content.runway.outro_text" rows="2" class="adm-input" :placeholder="RUNWAY_DEFAULTS.outro_text"></textarea></div>
-              <div><label class="adm-label">শেষের কার্ড: বোতাম</label><input v-model="form.content.runway.outro_button" class="adm-input" :placeholder="RUNWAY_DEFAULTS.outro_button" /></div>
-              <div><label class="adm-label">বোতামের লিংক</label><input v-model="form.content.runway.outro_link" class="adm-input font-mono text-[12.5px]" :placeholder="RUNWAY_DEFAULTS.outro_link" /></div>
-              <div><label class="adm-label">সিজনের নাম</label><input v-model="form.content.runway.season" class="adm-input" :placeholder="RUNWAY_DEFAULTS.season" /></div>
-              <div></div>
-              <div><label class="adm-label">নিচের লেখা ১</label><input v-model="form.content.runway.feature_1" class="adm-input" :placeholder="RUNWAY_DEFAULTS.feature_1" /></div>
-              <div><label class="adm-label">নিচের লেখা ২</label><input v-model="form.content.runway.feature_2" class="adm-input" :placeholder="RUNWAY_DEFAULTS.feature_2" /></div>
-            </div>
-          </div>
         </template>
 
         <!-- ---------------------------------------------- editorial -->
@@ -170,11 +274,10 @@
         <!-- ---------------------------------------------- best sellers -->
         <template v-else-if="editing.type === 'best_sellers'">
           <div class="grid sm:grid-cols-3 gap-4">
-            <div class="sm:col-span-2"><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="সর্বাধিক বিক্রিত পোশাক" /></div>
-            <div><label class="adm-label">কয়টি পণ্য</label><select v-model.number="form.content.limit" class="adm-input"><option v-for="n in [4, 8, 12]" :key="n" :value="n">{{ bnNumber(n) }}টি</option></select></div>
+            <div><label class="adm-label">ছোট উপরের লেখা</label><input v-model="form.content.eyebrow" class="adm-input" placeholder="সবচেয়ে জনপ্রিয়" /></div>
+            <div class="sm:col-span-2"><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="সর্বাধিক বিক্রিত" /></div>
           </div>
-          <div><label class="adm-label">ছোট লেখা</label><input v-model="form.content.description" class="adm-input" /></div>
-          <p class="adm-help">যেসব পণ্যে <router-link to="/admin/products" class="text-admin-sidebar font-semibold hover:underline">“বেস্টসেলার” লেবেল</router-link> দেওয়া, সেগুলো আগে আসে।</p>
+          <p class="adm-help">আসল বিক্রি অনুযায়ী সেরা ৬টি পণ্য (বাতিল অর্ডার বাদে) নিজে থেকে আসে। বিক্রি কম থাকলে <router-link to="/admin/products" class="text-admin-sidebar font-semibold hover:underline">“বেস্টসেলার” লেবেল</router-link> দেওয়া পণ্য দিয়ে বাকিটা ভরে।</p>
         </template>
 
         <!-- ---------------------------------------------- category showcase -->
@@ -231,15 +334,6 @@
             <div class="sm:col-span-2"><label class="adm-label">শিরোনাম</label><input v-model="form.content.heading" class="adm-input" placeholder="ফ্যাশন ও অফারের সাথে যুক্ত থাকুন" /></div>
           </div>
           <div><label class="adm-label">লেখা</label><textarea v-model="form.content.description" rows="2" class="adm-input" placeholder="নতুন কালেকশন রিলিজ, বিশেষ ডিসকাউন্ট এবং সিজনাল ক্যাম্পেইনের আপডেট সবার আগে পেতে যুক্ত হোন।"></textarea></div>
-          <div>
-            <div class="flex items-center justify-between gap-3 mb-1.5">
-              <p class="adm-label !mb-0">সুবিধার তালিকা (টিক চিহ্নসহ দেখায়)</p>
-              <label class="flex items-center gap-2 text-[12px] cursor-pointer"><input type="checkbox" class="hb-switch" :checked="form.content.show_benefits !== false" @change="form.content.show_benefits = $event.target.checked" /> দেখান</label>
-            </div>
-            <div v-if="form.content.show_benefits !== false" class="grid sm:grid-cols-3 gap-3">
-              <input v-for="(d, n) in NEWSLETTER_BENEFITS" :key="n" v-model="form.content.benefits[n]" class="adm-input" :placeholder="d" maxlength="60" :aria-label="`সুবিধা ${n + 1}`" />
-            </div>
-          </div>
           <div class="grid sm:grid-cols-2 gap-4">
             <div><label class="adm-label">ইমেইলের ঘরে লেখা</label><input v-model="form.content.placeholder" class="adm-input" placeholder="আপনার ইমেইল লিখুন..." /></div>
             <div><label class="adm-label">বোতামের লেখা</label><input v-model="form.content.button_text" class="adm-input" placeholder="সাবস্ক্রাইব" /></div>
@@ -255,49 +349,60 @@
         </template>
 
         <!-- common -->
+        <ScheduleFields v-model:start="form.starts_at" v-model:end="form.ends_at" label="পুরো সেকশন কখন দেখাবে (যেমন ঈদ অফার)" />
         <div class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-admin-border">
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="form.is_active" type="checkbox" class="hb-switch" />
             <span>সাইটে দেখান</span>
           </label>
-          <div class="flex gap-2">
+          <div class="flex items-center gap-2">
+            <span class="hidden md:inline text-[11.5px] text-admin-muted">ড্রাফটে থাকবে — প্রকাশ না করা পর্যন্ত ক্রেতারা দেখবে না</span>
             <button type="button" class="adm-btn" @click="closeEdit">বাতিল</button>
-            <button v-can="'update_cms'" type="submit" class="adm-btn adm-btn-primary" :disabled="saving"><Check :size="15" /> {{ saving ? 'সেভ হচ্ছে…' : 'সেভ করুন' }}</button>
+            <button type="submit" class="adm-btn adm-btn-primary" :disabled="saving"><Check :size="15" /> {{ saving ? 'সেভ হচ্ছে…' : 'ড্রাফটে সেভ করুন' }}</button>
           </div>
         </div>
       </form>
     </BaseModal>
+
+    <PreviewPane ref="previewRef" :open="previewOpen" :has-draft="draftCount > 0" @close="previewOpen = false" />
+    <RevisionsPanel :open="historyOpen" revision-key="homepage" title="হোমপেজের আগের ভার্সন" draft-flow @close="historyOpen = false" @restored="afterRestore" />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, defineComponent, h } from 'vue';
+import { ref, reactive, computed, watch, onMounted, defineComponent, h } from 'vue';
 import {
-  ExternalLink, ArrowUp, ArrowDown, Pencil, Plus, Trash2, Check, Quote, Instagram, X,
-  Image as ImageIcon, LayoutGrid, GalleryHorizontal, Sparkles, Newspaper, TrendingUp, Layers, BookOpen, Mail, Square, Send,
+  ExternalLink, ArrowUp, ArrowDown, Pencil, Plus, Trash2, Check, Quote, Instagram, X, Eye, History, GripVertical,
+  Image as ImageIcon, LayoutGrid, GalleryHorizontal, Sparkles, Newspaper, TrendingUp, Layers, BookOpen, Mail, Square, Send, Star,
 } from 'lucide-vue-next';
 import api from '../../api';
 import BaseModal from '../../components/common/BaseModal.vue';
 import MediaPicker from '../../components/admin/MediaPicker.vue';
 import { useToastStore } from '../../stores/toast';
 import { bnNumber } from '../../admin-nav';
-import { HERO_DEFAULT_SLIDES, HERO_DEFAULT_SECONDS, RUNWAY_DEFAULTS } from '../../utils/homeDefaults';
+import { HERO_DEFAULT_SLIDES } from '../../utils/homeDefaults';
+import { useDragSort, moveInArray } from '../../composables/useDragSort';
+import { scheduleStatus } from '../../utils/schedule';
+import ScheduleFields from '../../components/admin/ui/ScheduleFields.vue';
+import PreviewPane from '../../components/admin/ui/PreviewPane.vue';
+import RevisionsPanel from '../../components/admin/ui/RevisionsPanel.vue';
 
 const toast = useToastStore();
 
 const TYPES = {
-  hero: { name: 'হিরো ব্যানার', desc: 'পেজের একদম ওপরের বড় ছবির স্লাইড', icon: ImageIcon },
-  category_grid: { name: 'বিশেষ ক্যাটাগরি', desc: 'ছবিসহ ক্যাটাগরির কার্ড', icon: LayoutGrid },
-  favourites_carousel: { name: 'এই সপ্তাহের পছন্দ (৩ডি)', desc: 'ঘুরতে থাকা পণ্যের ক্যারোসেল', icon: GalleryHorizontal },
-  new_arrivals: { name: 'নতুন আগমন ও রানওয়ে', desc: 'সবচেয়ে নতুন পণ্য আর রানওয়ে লুকবুক', icon: Sparkles },
-  editorial: { name: 'ব্র্যান্ড এডিটোরিয়াল', desc: 'বড় ছবি, উদ্ধৃতি আর লেখা', icon: Newspaper },
-  best_sellers: { name: 'সেরা বিক্রিত', desc: 'বেস্টসেলার পণ্যের তালিকা', icon: TrendingUp },
-  category_showcase: { name: 'ক্যাটাগরি শোকেস', desc: 'স্ক্রল করলে ক্যাটাগরি বদলায়', icon: Layers },
-  brand_story: { name: 'ব্র্যান্ড স্টোরি', desc: 'আপনার গল্প আর ৩টি সংখ্যা', icon: BookOpen },
-  testimonials: { name: 'গ্রাহকের মতামত', desc: 'গ্রাহকদের রিভিউ স্লাইডার', icon: Quote },
-  instagram_gallery: { name: 'ইনস্টাগ্রাম গ্যালারি', desc: 'ইনস্টাগ্রামের ছবি', icon: Instagram },
-  newsletter: { name: 'নিউজলেটার', desc: 'ইমেইল সাবস্ক্রিপশন বক্স', icon: Mail },
+  hero: { name: 'হিরো স্লাইডার', desc: '৩টি স্লাইড: মডেলের ছবি, শিরোনাম আর একটা পণ্য', icon: ImageIcon },
+  marquee: { name: 'চলমান লেখার ব্যান্ড', desc: 'কালো ব্যান্ডে ঘুরতে থাকা ছোট লেখা', icon: GalleryHorizontal },
+  category_grid: { name: 'ক্যাটাগরি কার্ড', desc: '৪টি ক্যাটাগরি, পণ্যের ছবিসহ', icon: LayoutGrid },
+  new_arrivals: { name: 'নতুন এসেছে', desc: 'সবচেয়ে নতুন ৮টি পণ্য, ক্যাটাগরি ফিল্টারসহ', icon: Sparkles },
+  spotlight: { name: 'সপ্তাহের স্পটলাইট', desc: 'একটা পণ্য: রং, সাইজ ও কার্টে যোগ', icon: Star },
+  brand_statement: { name: 'ব্র্যান্ডের কথা', desc: 'স্ক্রল করলে গাঢ় হতে থাকা বড় লেখা', icon: BookOpen },
+  shop_the_look: { name: 'শপ দ্য লুক (The Art of Winter)', desc: '৪টি লুকের 3D রানওয়ে ও ২×২ প্রোডাক্ট গ্রিড', icon: Layers },
+  best_sellers: { name: 'সর্বাধিক বিক্রিত', desc: 'আসল বিক্রি অনুযায়ী সেরা ৬টি', icon: TrendingUp },
+  promise: { name: 'আমাদের প্রতিশ্রুতি', desc: 'কালো ব্যান্ডে ৪টি সংখ্যা', icon: Newspaper },
+  newsletter: { name: 'নিউজলেটার', desc: 'ইমেইল সাবস্ক্রিপশন কার্ড', icon: Mail },
 };
+// older section types the storefront no longer renders; kept in the database, hidden here
+const LEGACY = ['favourites_carousel', 'editorial', 'category_showcase', 'brand_story', 'testimonials', 'instagram_gallery'];
 const meta = (s) => TYPES[s.type] || { name: s.title || s.type, desc: s.type, icon: Square };
 const NEWSLETTER_BENEFITS = ['নতুন কালেকশন সবার আগে দেখুন', 'শুধু সাবস্ক্রাইবারদের জন্য বিশেষ ছাড়', 'উৎসব ও সিজনাল অফারের খবর'];
 const STAT_DEFAULTS = [['১০০%', 'প্রিমিয়াম সুতি ও ফেব্রিক'], ['২৪/৭', 'সার্বক্ষণিক গ্রাহক সেবা'], ['৭ দিন', 'সহজ এক্সচেঞ্জ সুবিধা']];
@@ -306,7 +411,7 @@ const STAT_DEFAULTS = [['১০০%', 'প্রিমিয়াম সুত�
 const sections = ref([]);
 const loading = ref(true);
 const CHROME = ['announcement', 'header', 'footer'];   // site-wide, managed in সাইট কাস্টমাইজ
-const pageSections = (list) => list.filter((s) => !CHROME.includes(s.type));
+const pageSections = (list) => list.filter((s) => !CHROME.includes(s.type) && !LEGACY.includes(s.type));
 
 const fetchSections = async () => {
   try {
@@ -319,30 +424,77 @@ const fetchSections = async () => {
   }
 };
 
-const move = async (index, dir) => {
+/** A section as it will look after publishing (draft over live). */
+const eff = (s) => ({ ...s, ...(s.draft || {}) });
+const draftCount = computed(() => sections.value.filter((s) => s.draft).length);
+
+// order changes go live straight away (they are easy to undo)
+const reorderTo = async (from, to) => {
   const list = [...sections.value];
-  const [x] = list.splice(index, 1);
-  list.splice(index + dir, 0, x);
+  const [x] = list.splice(from, 1);
+  list.splice(to, 0, x);
   sections.value = list;
   try {
     const res = await api.post('/admin/homepage-builder/reorder', { order: list.map((s, i) => ({ id: s.id, display_order: i + 3 })) });
     sections.value = pageSections(res.data.data);
+    previewRef.value?.reload();
   } catch {
     toast.error('ক্রম বদলানো যায়নি');
     fetchSections();
   }
 };
+const move = (index, dir) => reorderTo(index, index + dir);
+const drag = useDragSort(reorderTo);
 
 const toggleActive = async (section) => {
-  const next = !section.is_active;
-  section.is_active = next;
+  const next = !eff(section).is_active;
   try {
-    await api.put(`/admin/homepage-builder/${section.id}`, { is_active: next });
-    toast.success(next ? `${meta(section).name} সাইটে দেখাচ্ছে` : `${meta(section).name} লুকানো হয়েছে`);
+    const res = await api.put(`/admin/homepage-builder/${section.id}`, { is_active: next, draft: true });
+    Object.assign(section, res.data.data);
+    toast.success(`${meta(section).name} ${next ? 'চালু' : 'বন্ধ'} করা হয়েছে — প্রকাশ করলে সাইটে বদলাবে`);
+    previewRef.value?.reload();
   } catch {
-    section.is_active = !next;
     toast.error('বদলানো যায়নি');
   }
+};
+
+// ------------------------------------------------------------------ publish / discard / preview / history
+const publishing = ref(false);
+const previewOpen = ref(false);
+const previewRef = ref(null);
+const historyOpen = ref(false);
+
+const publishAll = async () => {
+  publishing.value = true;
+  try {
+    const res = await api.post('/admin/homepage-builder/publish');
+    sections.value = pageSections(res.data.data);
+    toast.success(`${bnNumber(res.data.published)}টি সেকশনের পরিবর্তন সাইটে প্রকাশ হয়েছে`);
+    previewRef.value?.reload();
+  } catch {
+    toast.error('প্রকাশ করা যায়নি');
+  } finally {
+    publishing.value = false;
+  }
+};
+const discardAll = async () => {
+  if (!confirm('অপ্রকাশিত সব পরিবর্তন মুছে ফেলবেন? সাইটে এখন যা আছে সেটাই থাকবে।')) return;
+  publishing.value = true;
+  try {
+    const res = await api.post('/admin/homepage-builder/discard');
+    sections.value = pageSections(res.data.data);
+    toast.success('ড্রাফট বাতিল হয়েছে');
+    previewRef.value?.reload();
+  } catch {
+    toast.error('বাতিল করা যায়নি');
+  } finally {
+    publishing.value = false;
+  }
+};
+const afterRestore = async () => {
+  await fetchSections();
+  previewOpen.value = true;
+  previewRef.value?.reload();
 };
 
 // ------------------------------------------------------------------ editor
@@ -350,32 +502,55 @@ const editOpen = ref(false);
 const editing = ref(null);
 const saving = ref(false);
 const slideError = ref('');
-const form = reactive({ title: '', is_active: true, content: {} });
+const form = reactive({ title: '', is_active: true, starts_at: null, ends_at: null, content: {} });
 let snapshot = '';
 let slideKey = 0;
+const slideDrag = useDragSort((from, to) => moveInArray(form.content.slides, from, to));
 
 const openEdit = (section) => {
   editing.value = section;
   slideError.value = '';
+  // continue from the unpublished draft if there is one
+  const s = eff(section);
   form.title = section.title;
-  form.is_active = Boolean(section.is_active);
-  const c = JSON.parse(JSON.stringify(section.content || {}));
+  form.is_active = Boolean(s.is_active);
+  form.starts_at = s.starts_at || null;
+  form.ends_at = s.ends_at || null;
+  const c = JSON.parse(JSON.stringify(s.content || {}));
 
+  const fill = (list, n, blank) => Array.from({ length: n }, (_, i) => ({ ...blank, ...((Array.isArray(list) && list[i]) || {}) }));
   if (section.type === 'hero') {
     const saved = Array.isArray(c.slides) && c.slides.length ? c.slides : HERO_DEFAULT_SLIDES;
-    c.slides = saved.map((s) => ({ tab: '', title: '', subtitle: '', cta: '', link: '', image: '', mobile_image: '', ...s, _k: ++slideKey }));
-    c.seconds ||= HERO_DEFAULT_SECONDS;
+    c.slides = saved.slice(0, 3).map((s) => ({ ...HERO_BLANK, ...s, _k: ++slideKey }));
   }
-  if (['category_grid', 'category_showcase'].includes(section.type) && !Array.isArray(c.categories)) c.categories = [];
-  if (section.type === 'category_showcase') c.products_per_category ||= 3;
-  if (section.type === 'favourites_carousel') { c.source ||= 'new'; c.limit ||= 8; }
-  if (['new_arrivals', 'best_sellers'].includes(section.type)) c.limit = [4, 8, 12].includes(Number(c.limit)) ? Number(c.limit) : 8;
-  if (section.type === 'new_arrivals') c.runway = { ...(c.runway || {}) };
-  if (section.type === 'newsletter') c.benefits = [0, 1, 2].map((i) => (Array.isArray(c.benefits) ? c.benefits[i] : '') || '');
+  if (section.type === 'category_grid') {
+    if (!Array.isArray(c.categories)) c.categories = [];
+    c.cards = fill(c.cards, 4, { name: '', subline: '', tint: '', image: '', link: '' });
+  }
+  if (section.type === 'marquee') c.items_text = (c.items || []).join('\n');
+  if (section.type === 'spotlight') {
+    c.features = [0, 1, 2].map((i) => (c.features || [])[i] || '');
+    if (!Array.isArray(c.colors)) c.colors = [];
+  }
+  if (section.type === 'shop_the_look') {
+    const existingLooks = Array.isArray(c.looks) ? c.looks : [];
+    c.looks = Array.from({ length: 4 }, (_, i) => {
+      const src = existingLooks[i] || {};
+      const slugs = Array.isArray(src.product_slugs) ? src.product_slugs : [];
+      return {
+        name: src.name || '',
+        tag: src.tag || '',
+        model_image: src.model_image || '',
+        product_slugs: [slugs[0] || '', slugs[1] || '', slugs[2] || '', slugs[3] || ''],
+      };
+    });
+  }
+  if (section.type === 'promise') c.stats = fill(c.stats, 4, { number: '', suffix: '', label: '' });
 
   form.content = c;
   snapshot = JSON.stringify(form);
-  if (['category_grid', 'category_showcase', 'favourites_carousel'].includes(section.type)) loadCategories();
+  if (section.type === 'category_grid') loadCategories();
+  if (['hero', 'spotlight', 'shop_the_look'].includes(section.type)) loadProducts();
   editOpen.value = true;
 };
 
@@ -384,7 +559,8 @@ const closeEdit = () => {
   editOpen.value = false;
 };
 
-const addSlide = () => form.content.slides.push({ tab: '', title: '', subtitle: '', cta: '', link: '', image: '', mobile_image: '', _k: ++slideKey });
+const HERO_BLANK = { tab: '', title: '', title_2: '', subtitle: '', cta: '', link: '', tint: '', image: '', model_image: '', product_slug: '', hotspot_x: null, hotspot_y: null };
+const addSlide = () => form.content.slides.push({ ...HERO_BLANK, _k: ++slideKey });
 const moveIn = (list, i, d) => {
   const [x] = list.splice(i, 1);
   list.splice(i + d, 0, x);
@@ -392,21 +568,42 @@ const moveIn = (list, i, d) => {
 
 const save = async () => {
   const content = JSON.parse(JSON.stringify(form.content));
-  if (editing.value.type === 'hero') {
-    if (content.slides.some((s) => !s.image)) {
-      slideError.value = 'প্রতিটা স্লাইডে একটা বড় ছবি দিন, অথবা ছবি ছাড়া স্লাইডটা মুছে দিন।';
+  const type = editing.value.type;
+  if (type === 'hero') {
+    if (content.slides.some((s) => !s.image && !s.model_image)) {
+      slideError.value = 'প্রতিটা স্লাইডে একটা ছবি দিন — মডেলের কাট-আউট অথবা সাধারণ ছবি।';
       return;
     }
     content.slides = content.slides.map(({ _k, ...s }) => s);
   }
-  if (content.runway) {
-    // keep only what the admin actually typed; empty = standard text
-    content.runway = Object.fromEntries(Object.entries(content.runway).filter(([, v]) => String(v ?? '').trim() !== ''));
+  if (type === 'marquee') {
+    content.items = String(content.items_text || '').split('\n').map((t) => t.trim()).filter(Boolean);
+    delete content.items_text;
   }
+  if (type === 'spotlight') {
+    content.features = content.features.filter((f) => String(f).trim());
+    content.colors = content.colors.filter((o) => o.tint || o.image);
+  }
+  if (type === 'shop_the_look' && Array.isArray(content.looks)) {
+    content.looks = content.looks.map((lk) => ({
+      name: (lk.name || '').trim(),
+      tag: (lk.tag || '').trim(),
+      model_image: (lk.model_image || '').trim(),
+      product_slugs: (lk.product_slugs || []).filter((s) => typeof s === 'string' && s.trim() !== ''),
+    }));
+  }
+  if (type === 'promise') content.stats = content.stats.filter((s) => String(s.number).trim());
   saving.value = true;
   try {
-    await api.put(`/admin/homepage-builder/${editing.value.id}`, { title: form.title, is_active: form.is_active, content });
-    toast.success(`${meta(editing.value).name} সেভ হয়েছে`);
+    if (form.starts_at && form.ends_at && new Date(form.ends_at) <= new Date(form.starts_at)) {
+      toast.error('শেষের সময় শুরুর সময়ের পরে হতে হবে');
+      return;
+    }
+    await api.put(`/admin/homepage-builder/${editing.value.id}`, {
+      draft: true, is_active: form.is_active, starts_at: form.starts_at, ends_at: form.ends_at, content,
+    });
+    toast.success(`${meta(editing.value).name} ড্রাফটে সেভ হয়েছে — প্রিভিউ দেখে প্রকাশ করুন`);
+    previewRef.value?.reload();
     snapshot = JSON.stringify(form);
     editOpen.value = false;
     fetchSections();
@@ -416,6 +613,47 @@ const save = async () => {
     saving.value = false;
   }
 };
+
+// ------------------------------------------------------------------ products (hero, spotlight, look)
+const allProducts = ref([]);
+const loadProducts = async () => {
+  if (allProducts.value.length) return;
+  try {
+    const res = await api.get('/admin/products', { params: { status: 'published', per_page: 100, sort_by: 'name', sort_direction: 'asc' } });
+    allProducts.value = (res.data.data || []).map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      colors: [...new Map((p.variants || []).filter((v) => v.color).map((v) => [v.color.toLowerCase(), { name: v.color, code: v.color_code }])).values()],
+    }));
+  } catch { /* list stays empty */ }
+};
+/** colours of the spotlight product, for the per-colour image/tint overrides */
+const spotColors = computed(() => allProducts.value.find((p) => p.slug === form.content.product_slug)?.colors || []);
+const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+// one override row per colour of the chosen product (added outside render)
+watch([spotColors, () => editing.value?.type], () => {
+  if (editing.value?.type !== 'spotlight' || !Array.isArray(form.content.colors)) return;
+  for (const c of spotColors.value) {
+    if (!form.content.colors.some((o) => sameName(o.name, c.name))) form.content.colors.push({ name: c.name, tint: '', image: '' });
+  }
+});
+const colorOverride = (name) => form.content.colors.find((o) => sameName(o.name, name)) || { name, tint: '', image: '' };
+
+/** Published-product dropdown. */
+const ProductSelect = defineComponent({
+  props: { modelValue: { type: String, default: '' }, products: { type: Array, default: () => [] }, empty: { type: String, default: '— নিজে থেকে বাছাই —' } },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () => h('select', {
+      class: 'adm-input',
+      value: props.modelValue || '',
+      onChange: (e) => emit('update:modelValue', e.target.value),
+    }, [
+      h('option', { value: '' }, props.products.length ? props.empty : 'পণ্য লোড হচ্ছে…'),
+      ...props.products.map((p) => h('option', { key: p.slug, value: p.slug, selected: p.slug === props.modelValue }, p.name)),
+    ]);
+  },
+});
 
 // ------------------------------------------------------------------ categories
 const allCategories = ref([]);

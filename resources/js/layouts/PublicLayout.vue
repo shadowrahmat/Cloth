@@ -19,12 +19,18 @@
 
     <MainFooter />
     <MobileTabBar />
+
+    <!-- admin preview frame: makes it obvious this is not the live site -->
+    <div v-if="previewToken" class="fixed left-3 bottom-3 z-[90] pointer-events-none select-none rounded-full bg-amber-400 text-[#111111] text-[12px] font-semibold px-3 py-1.5 shadow-lg">
+      প্রিভিউ — অপ্রকাশিত ড্রাফট
+    </div>
   </div>
 </template>
 
 <script setup>
 import { onMounted, onUnmounted } from 'vue';
 import { useCartStore } from '../stores/cart';
+import { previewToken } from '../api';
 import { useWishlistStore } from '../stores/wishlist';
 import AnnouncementBar from '../components/public/AnnouncementBar.vue';
 import MainHeader from '../components/public/MainHeader.vue';

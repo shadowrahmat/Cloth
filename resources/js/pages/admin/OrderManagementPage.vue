@@ -23,11 +23,21 @@
         </div>
       </div>
 
+      <!-- Bulk actions for ticked orders -->
+      <div v-if="picked.length" class="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-emerald-50/70 border-b border-admin-border text-[13px]">
+        <span class="font-semibold text-admin-sidebar">{{ bnNumber(picked.length) }}টি বাছাই করা</span>
+        <button type="button" class="adm-btn !py-1.5" :disabled="bulkBusy" @click="bulkConfirm"><CheckCircle2 :size="15" /> কনফার্ম করুন</button>
+        <button type="button" class="adm-btn !py-1.5" :disabled="bulkBusy" @click="bulkBook"><Truck :size="15" /> Steadfast-এ বুক</button>
+        <button type="button" class="adm-btn !py-1.5" :disabled="bulkBusy" @click="bulkInvoices"><Printer :size="15" /> ইনভয়েস প্রিন্ট</button>
+        <button type="button" class="adm-btn adm-btn-ghost !py-1.5 ml-auto" @click="picked = []">বাছাই বাতিল</button>
+      </div>
+
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-[13px] min-w-[820px]">
+        <table class="w-full text-left text-[13px] min-w-[860px]">
           <thead class="bg-admin-bg text-[11.5px] text-admin-muted">
             <tr>
-              <th class="font-semibold px-4 py-3">অর্ডার</th>
+              <th class="pl-4 py-3 w-8"><input type="checkbox" class="w-4 h-4 accent-admin-sidebar" :checked="allPicked" :aria-label="'সব বাছাই'" @change="pickAll($event.target.checked)" /></th>
+              <th class="font-semibold px-3 py-3">অর্ডার</th>
               <th class="font-semibold px-3 py-3">গ্রাহক</th>
               <th class="font-semibold px-3 py-3">পণ্য</th>
               <th class="font-semibold px-3 py-3">মোট</th>
@@ -37,11 +47,12 @@
             </tr>
           </thead>
           <tbody v-if="loading">
-            <tr v-for="n in 6" :key="n" class="border-t border-admin-border"><td colspan="7" class="px-4 py-3"><div class="h-10 rounded-lg bg-admin-bg animate-pulse"></div></td></tr>
+            <tr v-for="n in 6" :key="n" class="border-t border-admin-border"><td colspan="8" class="px-4 py-3"><div class="h-10 rounded-lg bg-admin-bg animate-pulse"></div></td></tr>
           </tbody>
           <tbody v-else-if="orders.length">
-            <tr v-for="o in orders" :key="o.id" class="border-t border-admin-border hover:bg-admin-bg/60 cursor-pointer" @click="openDetail(o)">
-              <td class="px-4 py-3">
+            <tr v-for="o in orders" :key="o.id" :class="['border-t border-admin-border cursor-pointer', picked.includes(o.id) ? 'bg-emerald-50/50' : 'hover:bg-admin-bg/60']" @click="openDetail(o)">
+              <td class="pl-4 py-3" @click.stop><input type="checkbox" :checked="picked.includes(o.id)" @change="togglePick(o.id, $event.target.checked)" class="w-4 h-4 accent-admin-sidebar" :aria-label="`${o.order_number} বাছাই`" /></td>
+              <td class="px-3 py-3">
                 <span class="block font-mono font-semibold text-admin-text text-[12.5px]">{{ o.order_number }}</span>
                 <span class="block text-[11.5px] text-admin-muted mt-0.5" :title="new Date(o.created_at).toLocaleString()">{{ ago(o.created_at) }}</span>
               </td>
@@ -52,9 +63,13 @@
               <td class="px-3 py-3 text-admin-muted text-[12.5px]">{{ bnNumber(itemCount(o)) }}টি</td>
               <td class="px-3 py-3 font-semibold text-admin-text whitespace-nowrap">{{ money(o.total) }}</td>
               <td class="px-3 py-3"><span :class="['adm-chip', payMeta(o.payment_status).chip]">{{ payMeta(o.payment_status).label }}</span></td>
-              <td class="px-3 py-3"><span :class="['adm-chip', statusMeta(o.order_status).chip]">{{ statusMeta(o.order_status).label }}</span></td>
+              <td class="px-3 py-3">
+                <span :class="['adm-chip', statusMeta(o.order_status).chip]">{{ statusMeta(o.order_status).label }}</span>
+                <span v-if="liveShipment(o)" class="mt-1 flex items-center gap-1 text-[11px] text-admin-muted" :title="`Steadfast ${liveShipment(o).consignment_id}`"><Truck :size="12" /> Steadfast</span>
+              </td>
               <td class="px-3 py-3 pr-4" @click.stop>
                 <div class="flex justify-end gap-1">
+                  <button v-if="o.order_status === 'pending'" type="button" class="adm-btn adm-btn-primary !py-1.5" :disabled="rowBusy[o.id]" @click="quickConfirm(o)">কনফার্ম</button>
                   <button type="button" class="adm-btn !py-1.5" @click="openDetail(o)">দেখুন</button>
                   <button type="button" class="adm-btn !py-1.5 !px-2.5" title="ইনভয়েস PDF" @click="downloadInvoice(o)"><FileDown :size="15" /></button>
                 </div>
@@ -62,7 +77,7 @@
             </tr>
           </tbody>
           <tbody v-else>
-            <tr><td colspan="7" class="px-4 py-16 text-center">
+            <tr><td colspan="8" class="px-4 py-16 text-center">
               <ShoppingBag :size="34" class="mx-auto text-admin-muted/60" :stroke-width="1.5" />
               <p class="mt-3 text-sm font-semibold text-admin-text">{{ searchQuery || statusFilter ? 'এই ফিল্টারে কোনো অর্ডার নেই' : 'এখনো কোনো অর্ডার আসেনি' }}</p>
             </td></tr>
@@ -110,7 +125,10 @@
             <div class="rounded-xl border border-admin-border p-4">
               <p class="text-[11.5px] font-semibold text-admin-muted mb-2">গ্রাহক</p>
               <p class="font-semibold">{{ selected.customer_name }}</p>
-              <p v-if="selected.customer_phone" class="mt-1"><a :href="`tel:${selected.customer_phone}`" class="text-admin-sidebar font-medium hover:underline inline-flex items-center gap-1"><Phone :size="13" /> {{ selected.customer_phone }}</a></p>
+              <p v-if="selected.customer_phone" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <a :href="`tel:${selected.customer_phone}`" class="text-admin-sidebar font-medium hover:underline inline-flex items-center gap-1"><Phone :size="13" /> {{ selected.customer_phone }}</a>
+                <a v-if="whatsapp(selected.customer_phone)" :href="whatsapp(selected.customer_phone)" target="_blank" rel="noopener" class="text-emerald-700 font-medium hover:underline inline-flex items-center gap-1"><MessageCircle :size="13" /> WhatsApp</a>
+              </p>
               <p class="text-admin-muted text-[12px] mt-0.5 break-all">{{ selected.customer_email }}</p>
             </div>
             <div class="rounded-xl border border-admin-border p-4">
@@ -127,8 +145,26 @@
           <p class="text-[11.5px] text-admin-muted">অর্ডার করা হয়েছে: {{ new Date(selected.created_at).toLocaleString('bn-BD', { dateStyle: 'long', timeStyle: 'short' }) }} · পেমেন্ট: {{ payMethod(selected.payment_method) }}</p>
         </div>
 
+        <div class="space-y-4 self-start">
+        <!-- Courier -->
+        <div class="rounded-xl border border-admin-border p-4 space-y-2">
+          <p class="text-[13px] font-semibold flex items-center gap-1.5"><Truck :size="15" /> কুরিয়ার</p>
+          <template v-if="liveShipment(selected)">
+            <p class="text-[12.5px]">Steadfast · <span class="font-mono">{{ liveShipment(selected).consignment_id }}</span></p>
+            <p v-if="liveShipment(selected).tracking_code" class="text-[12px] text-admin-muted">ট্র্যাকিং: <span class="font-mono">{{ liveShipment(selected).tracking_code }}</span></p>
+            <router-link :to="`/admin/logistics?search=${selected.order_number}`" class="text-[12.5px] text-admin-sidebar hover:underline">পার্সেলের অবস্থা দেখুন →</router-link>
+          </template>
+          <template v-else-if="['confirmed', 'processing', 'ready_to_ship'].includes(selected.order_status)">
+            <button v-if="courierConfigured" type="button" class="adm-btn adm-btn-primary w-full" :disabled="booking" @click="bookOne">{{ booking ? 'বুক হচ্ছে…' : 'Steadfast-এ বুক করুন' }}</button>
+            <p v-else class="text-[12px] text-admin-muted">Steadfast যুক্ত হয়নি — <router-link to="/admin/logistics" class="text-admin-sidebar hover:underline">কুরিয়ার পেজ</router-link> থেকে Key দিন।</p>
+            <p v-if="courierConfigured" class="text-[11.5px] text-admin-muted">গ্রাহকের নাম, ফোন, ঠিকানা আর {{ selected.payment_status === 'paid' ? '৳০ (আগেই পরিশোধিত)' : `${money(selected.total)} ক্যাশ অন ডেলিভারি` }} দিয়ে বুক হবে।</p>
+          </template>
+          <p v-else-if="selected.order_status === 'pending'" class="text-[12px] text-admin-muted">আগে অর্ডার কনফার্ম করুন, তারপর বুক করা যাবে।</p>
+          <p v-else class="text-[12px] text-admin-muted">—</p>
+        </div>
+
         <!-- Update -->
-        <form v-can="'update_orders'" class="rounded-xl bg-admin-bg border border-admin-border p-4 space-y-4 self-start" @submit.prevent="submitStatus">
+        <form class="rounded-xl bg-admin-bg border border-admin-border p-4 space-y-4" @submit.prevent="submitStatus">
           <p class="text-[13px] font-semibold">অবস্থা আপডেট</p>
           <div>
             <label class="adm-label" for="om-status">অর্ডারের অবস্থা</label>
@@ -157,6 +193,7 @@
           <button type="submit" class="adm-btn adm-btn-primary w-full" :disabled="updating || !statusDirty">{{ updating ? 'সেভ হচ্ছে…' : 'আপডেট করুন' }}</button>
           <button type="button" class="adm-btn w-full" :disabled="downloading" @click="downloadInvoice(selected)"><FileDown :size="15" /> {{ downloading ? 'তৈরি হচ্ছে…' : 'ইনভয়েস PDF' }}</button>
         </form>
+        </div>
       </div>
     </BaseModal>
   </div>
@@ -164,7 +201,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue';
-import { Search, FileDown, ChevronLeft, ChevronRight, ShoppingBag, Phone } from 'lucide-vue-next';
+import { Search, FileDown, ChevronLeft, ChevronRight, ShoppingBag, Phone, CheckCircle2, Truck, Printer, MessageCircle } from 'lucide-vue-next';
 import api from '../../api';
 import BaseModal from '../../components/common/BaseModal.vue';
 import { useToastStore } from '../../stores/toast';
@@ -177,7 +214,9 @@ const loading = ref(true);
 const meta = ref(null);
 const counts = ref({});
 const searchQuery = ref('');
-const statusFilter = ref('');
+// /admin/orders?status=pending opens straight on that tab (links from the dashboard)
+const startStatus = new URLSearchParams(window.location.search).get('status');
+const statusFilter = ref(['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].includes(startStatus) ? startStatus : '');
 
 const statusOptions = [
   { key: 'pending', label: 'নতুন (কনফার্ম বাকি)', chip: 'bg-amber-50 text-amber-700' },
@@ -254,6 +293,7 @@ const openDetail = async (o) => {
   try {
     const res = await api.get(`/admin/orders/${o.id}`);
     selected.value = res.data.data;
+    courierConfigured.value = !!res.data.courier_configured;
     Object.assign(form, { order_status: selected.value.order_status, payment_status: selected.value.payment_status, tracking_number: selected.value.tracking_number || '', notify_customer: true });
     detailOpen.value = true;
   } catch {
@@ -281,16 +321,127 @@ const downloadInvoice = async (o) => {
   downloading.value = true;
   try {
     const res = await api.get(`/admin/orders/${o.id}/invoice`, { responseType: 'blob' });
-    const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `invoice-${o.order_number}.pdf` });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(res.data, `invoice-${o.order_number}.pdf`);
   } catch {
     toast.error('ইনভয়েস তৈরি করা যায়নি');
   } finally {
     downloading.value = false;
+  }
+};
+
+// ------------------------------------------------------------------ work straight from the list
+const picked = ref([]);
+const bulkBusy = ref(false);
+const rowBusy = reactive({});
+const allPicked = computed(() => orders.value.length > 0 && orders.value.every((o) => picked.value.includes(o.id)));
+const togglePick = (id, on) => {
+  const rest = picked.value.filter((x) => x !== id);
+  picked.value = on ? [...rest, id] : rest;
+};
+const pickAll = (on) => { picked.value = on ? orders.value.map((o) => o.id) : []; };
+watch(orders, () => { picked.value = picked.value.filter((id) => orders.value.some((o) => o.id === id)); });
+
+/** The parcel that is still live (not returned/cancelled), if any. */
+const liveShipment = (o) => (o?.shipments || []).find((s) => !['returned', 'cancelled'].includes(s.status)) || null;
+
+/** wa.me link from a Bangladeshi mobile number, or null. */
+const whatsapp = (phone) => {
+  let d = String(phone || '').replace(/\D+/g, '').replace(/^(?:00)?880/, '');
+  if (d.startsWith('1')) d = `0${d}`;
+  return /^01[3-9]\d{8}$/.test(d) ? `https://wa.me/88${d}` : null;
+};
+
+const reload = () => fetchOrders(meta.value?.current_page || 1);
+
+const quickConfirm = async (o) => {
+  rowBusy[o.id] = true;
+  try {
+    await api.post('/admin/orders/bulk-status', { ids: [o.id], order_status: 'confirmed', notify_customer: true });
+    toast.success(`${o.order_number} কনফার্ম হয়েছে`);
+    reload();
+  } catch (e) {
+    toast.error(e.response?.data?.message || 'কনফার্ম হয়নি');
+  } finally {
+    rowBusy[o.id] = false;
+  }
+};
+
+const bulkConfirm = async () => {
+  bulkBusy.value = true;
+  try {
+    const res = await api.post('/admin/orders/bulk-status', { ids: picked.value, order_status: 'confirmed', notify_customer: true });
+    const { updated = 0, failed = [] } = res.data;
+    toast.success(`${bnNumber(updated)}টি অর্ডার কনফার্ম হয়েছে${failed.length ? ` — ${bnNumber(failed.length)}টি হয়নি` : ''}`);
+    picked.value = [];
+    reload();
+  } catch (e) {
+    toast.error(e.response?.data?.message || 'কনফার্ম হয়নি');
+  } finally {
+    bulkBusy.value = false;
+  }
+};
+
+const showBookResult = ({ booked = [], skipped = [] }) => {
+  if (booked.length) toast.success(`${bnNumber(booked.length)}টি পার্সেল Steadfast-এ বুক হয়েছে`);
+  if (skipped.length) {
+    const list = skipped.slice(0, 3).map((s) => `${s.order}: ${s.reason}`).join(', ');
+    toast.error(`${bnNumber(skipped.length)}টি বুক হয়নি — ${list}${skipped.length > 3 ? ' …' : ''}`);
+  }
+};
+
+const bulkBook = async () => {
+  bulkBusy.value = true;
+  try {
+    const res = await api.post('/admin/logistics/bulk-book', { order_ids: picked.value });
+    showBookResult(res.data);
+    if (res.data.booked?.length) picked.value = [];
+    reload();
+  } catch (e) {
+    toast.error(e.response?.data?.message || 'বুক করা যায়নি');
+  } finally {
+    bulkBusy.value = false;
+  }
+};
+
+const saveBlob = (data, name) => {
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};
+
+const bulkInvoices = async () => {
+  bulkBusy.value = true;
+  try {
+    const res = await api.get('/admin/orders/invoices', { params: { ids: picked.value.join(',') }, responseType: 'blob' });
+    saveBlob(res.data, `invoices-${new Date().toISOString().slice(0, 10)}.pdf`);
+  } catch {
+    toast.error('ইনভয়েস তৈরি করা যায়নি');
+  } finally {
+    bulkBusy.value = false;
+  }
+};
+
+// one-click booking inside the order detail
+const courierConfigured = ref(false);
+const booking = ref(false);
+const bookOne = async () => {
+  booking.value = true;
+  try {
+    const res = await api.post('/admin/logistics/bulk-book', { order_ids: [selected.value.id] });
+    showBookResult(res.data);
+    if (res.data.booked?.length) {
+      const fresh = await api.get(`/admin/orders/${selected.value.id}`);
+      selected.value = fresh.data.data;
+      Object.assign(form, { order_status: selected.value.order_status, payment_status: selected.value.payment_status, tracking_number: selected.value.tracking_number || '' });
+      reload();
+    }
+  } catch (e) {
+    toast.error(e.response?.data?.message || 'বুক করা যায়নি');
+  } finally {
+    booking.value = false;
   }
 };
 

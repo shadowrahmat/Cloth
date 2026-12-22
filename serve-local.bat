@@ -8,5 +8,5 @@ if not exist public\build\manifest.json (
   echo Building frontend assets...
   call npm run build
 )
-start "" http://localhost:8001
-%PHP% artisan serve --host=127.0.0.1 --port=8001
+start "" http://localhost:8002
+%PHP% artisan serve --host=127.0.0.1 --port=8002

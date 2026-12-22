@@ -1,11 +1,14 @@
 <template>
   <Teleport to="body">
-    <div class="pe-root fixed inset-0 z-[60] bg-admin-bg overflow-y-auto" role="dialog" aria-modal="true" :aria-label="title">
+    <!-- Side panel. On wide screens the product list stays visible and clickable behind it. -->
+    <div class="fixed inset-0 z-[60] flex justify-end pointer-events-none">
+      <div class="pe-backdrop absolute inset-0 bg-black/30 pointer-events-auto xl:bg-transparent xl:pointer-events-none" aria-hidden="true" @click="requestClose"></div>
+    <div class="pe-root pe-panel relative pointer-events-auto h-full w-full sm:w-[94vw] xl:w-[min(880px,62vw)] bg-admin-bg overflow-y-auto shadow-2xl border-l border-admin-border" role="dialog" aria-modal="true" :aria-label="title">
       <!-- ============================================================ top bar -->
       <div class="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-admin-border">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
-          <button type="button" class="adm-btn adm-btn-ghost -ml-2 px-2" @click="requestClose" title="পণ্যের তালিকায় ফিরুন (Esc)">
-            <ArrowLeft :size="18" />
+        <div class="px-4 sm:px-6 h-16 flex items-center gap-3">
+          <button type="button" class="adm-btn adm-btn-ghost -ml-2 px-2" @click="requestClose" title="প্যানেল বন্ধ করুন (Esc)">
+            <X :size="18" />
           </button>
           <div class="min-w-0 flex-1">
             <p class="text-[11px] text-admin-muted leading-none">{{ isEdit ? 'পণ্য এডিট' : 'নতুন পণ্য' }}</p>
@@ -17,7 +20,7 @@
           <a v-if="isEdit && savedSlug" :href="`/product/${savedSlug}`" target="_blank" rel="noopener" class="adm-btn hidden sm:inline-flex">
             <ExternalLink :size="14" /> সাইটে দেখুন
           </a>
-          <button v-can="productId ? 'update_products' : 'create_products'" type="button" class="adm-btn adm-btn-primary" :disabled="saving || loading" @click="save">
+          <button type="button" class="adm-btn adm-btn-primary" :disabled="saving || loading" @click="save">
             <Loader2 v-if="saving" :size="14" class="animate-spin" />
             <Check v-else :size="15" />
             {{ saving ? 'সেভ হচ্ছে…' : 'সেভ করুন' }}
@@ -25,12 +28,12 @@
         </div>
       </div>
 
-      <div v-if="loading" class="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
+      <div v-if="loading" class="px-4 sm:px-6 py-6 grid lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_300px] gap-6">
         <div class="space-y-5"><div v-for="n in 3" :key="n" class="adm-card h-48 animate-pulse"></div></div>
         <div class="space-y-5"><div v-for="n in 2" :key="n" class="adm-card h-40 animate-pulse"></div></div>
       </div>
 
-      <form v-else class="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start" @submit.prevent="save" novalidate>
+      <form v-else class="px-4 sm:px-6 py-6 grid lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start" @submit.prevent="save" novalidate>
         <!-- ======================================================== main column -->
         <div class="space-y-5 min-w-0">
           <!-- Error summary -->
@@ -65,12 +68,12 @@
           <!-- 2. Images -->
           <section class="adm-card" id="pe-images">
             <header class="adm-card-head">
-              <div><h3 class="adm-card-title">ছবি</h3><p class="adm-card-sub">প্রথম ছবিটাই মূল ছবি — তালিকা ও শেয়ারে এটাই দেখায়। তীর দিয়ে ক্রম বদলান।</p></div>
+              <div><h3 class="adm-card-title">ছবি</h3><p class="adm-card-sub">প্রথম ছবিটাই মূল ছবি — তালিকা ও শেয়ারে এটাই দেখায়। টেনে বা তীর দিয়ে ক্রম বদলান।</p></div>
               <span class="text-xs text-admin-muted">{{ bnNumber(images.length) }}টি</span>
             </header>
             <div class="adm-card-body">
               <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                <div v-for="(src, i) in images" :key="src + i" class="pe-thumb group" :class="i === 0 && 'is-main'">
+                <div v-for="(src, i) in images" :key="src + i" v-bind="imageDrag.item(i)" class="pe-thumb group cursor-grab active:cursor-grabbing" :class="[i === 0 && 'is-main', imageDrag.classes(i)]">
                   <img :src="src" alt="" class="w-full h-full object-cover" />
                   <span v-if="i === 0" class="absolute top-1.5 left-1.5 adm-chip bg-admin-sidebar text-white">মূল ছবি</span>
                   <div class="pe-thumb-actions">
@@ -276,7 +279,7 @@
         </div>
 
         <!-- ======================================================== side column -->
-        <aside class="space-y-5 lg:sticky lg:top-[88px]">
+        <aside class="space-y-5 lg:sticky lg:top-[88px] xl:static 2xl:sticky">
           <!-- Status -->
           <section class="adm-card">
             <header class="adm-card-head"><h3 class="adm-card-title">অবস্থা</h3></header>
@@ -358,12 +361,13 @@
           <!-- More -->
           <section v-if="isEdit" class="adm-card">
             <div class="adm-card-body flex flex-col gap-2">
-              <button v-can="'create_products'" type="button" class="adm-btn justify-start" @click="$emit('duplicate', { id: productId })"><Copy :size="15" /> কপি করে নতুন পণ্য বানান</button>
-              <button v-can="'delete_products'" type="button" class="adm-btn adm-btn-danger justify-start" @click="$emit('delete', { id: productId, name: form.name })"><Trash2 :size="15" /> পণ্যটি মুছুন</button>
+              <button type="button" class="adm-btn justify-start" @click="$emit('duplicate', { id: productId })"><Copy :size="15" /> কপি করে নতুন পণ্য বানান</button>
+              <button type="button" class="adm-btn adm-btn-danger justify-start" @click="$emit('delete', { id: productId, name: form.name })"><Trash2 :size="15" /> পণ্যটি মুছুন</button>
             </div>
           </section>
         </aside>
       </form>
+    </div>
     </div>
   </Teleport>
 </template>
@@ -371,13 +375,14 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import {
-  ArrowLeft, Check, Loader2, ExternalLink, AlertCircle, ChevronLeft, ChevronRight, ChevronDown, Star, X, Plus,
+  Check, Loader2, ExternalLink, AlertCircle, ChevronLeft, ChevronRight, ChevronDown, Star, X, Plus,
   Trash2, Copy, Grid3x3, ImageOff,
 } from 'lucide-vue-next';
 import api from '../../api';
 import MediaPicker from './MediaPicker.vue';
 import { useToastStore } from '../../stores/toast';
 import { money, bnNumber } from '../../admin-nav';
+import { useDragSort, moveInArray } from '../../composables/useDragSort';
 
 const props = defineProps({
   product: { type: Object, default: null },
@@ -498,6 +503,11 @@ const makeMain = (i) => {
   images.value = [img, ...arr];
 };
 const removeImage = (i) => images.value.splice(i, 1);
+const imageDrag = useDragSort((from, to) => {
+  const arr = [...images.value];
+  moveInArray(arr, from, to);
+  images.value = arr;
+}, { handle: false });
 
 // ------------------------------------------------------------------ variants
 const addSizes = () => {
@@ -600,10 +610,17 @@ const save = async () => {
   }
 };
 
+/** True when it is fine to leave this product (no changes, or the admin agreed to drop them). */
+const confirmLeave = () => !dirty.value || confirm('সেভ না করা পরিবর্তন আছে। সেভ না করেই বের হবেন?');
+defineExpose({ confirmLeave });
+
 const requestClose = () => {
-  if (dirty.value && !confirm('সেভ না করা পরিবর্তন আছে। সেভ না করেই বের হবেন?')) return;
+  if (!confirmLeave()) return;
   emit('close');
 };
+
+// On wide screens the list behind the panel stays usable, so only lock page scroll on small screens.
+const lockScroll = window.matchMedia('(max-width: 1279px)').matches;
 
 const onKey = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -622,7 +639,7 @@ const onBeforeUnload = (e) => {
 };
 
 onMounted(async () => {
-  document.documentElement.style.overflow = 'hidden';
+  if (lockScroll) document.documentElement.style.overflow = 'hidden';
   window.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', onBeforeUnload);
   if (props.product?.id) {
@@ -641,13 +658,18 @@ onMounted(async () => {
   }
 });
 onBeforeUnmount(() => {
-  document.documentElement.style.overflow = '';
+  if (lockScroll) document.documentElement.style.overflow = '';
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('beforeunload', onBeforeUnload);
 });
 </script>
 
 <style scoped>
+.pe-panel { animation: pe-slide-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.pe-backdrop { animation: pe-fade-in 0.2s ease; }
+@keyframes pe-slide-in { from { transform: translateX(48px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pe-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pe-panel, .pe-backdrop { animation: none; } }
 .pe-thumb { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--color-admin-bg); border: 1px solid var(--color-admin-border); }
 .pe-thumb.is-main { outline: 2px solid var(--color-admin-sidebar); outline-offset: 1px; }
 .pe-thumb-actions {

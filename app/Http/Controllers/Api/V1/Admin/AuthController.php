@@ -41,7 +41,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $token = $user->createToken('admin-token', ['admin'], now()->addHours((int) config('auth.admin_token_hours', 12)))->plainTextToken;
+        $token = $user->createToken('admin-token', ['admin'])->plainTextToken;
 
         ActivityLog::create([
             'user_id' => $user->id,
@@ -61,7 +61,7 @@ class AuthController extends Controller
                 'email' => $user->email,
                 'role' => $user->role,
                 'avatar' => $user->avatar,
-                'permissions' => $user->permissionSlugs(),
+                'permissions' => $user->roles()->with('permissions')->get()->pluck('permissions')->flatten()->pluck('slug')->unique()->values(),
             ],
         ]);
     }
@@ -77,7 +77,7 @@ class AuthController extends Controller
                 'email' => $user->email,
                 'role' => $user->role,
                 'avatar' => $user->avatar,
-                'permissions' => $user->permissionSlugs(),
+                'permissions' => $user->roles()->with('permissions')->get()->pluck('permissions')->flatten()->pluck('slug')->unique()->values(),
             ],
         ]);
     }

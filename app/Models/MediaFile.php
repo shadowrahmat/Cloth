@@ -16,10 +16,19 @@ class MediaFile extends Model
         'file_name',
         'disk',
         'path',
+        'folder',
         'mime_type',
         'size',
+        'width',
+        'height',
         'alt_text',
         'uploaded_by',
+    ];
+
+    protected $casts = [
+        'size' => 'integer',
+        'width' => 'integer',
+        'height' => 'integer',
     ];
 
     protected $appends = ['url'];

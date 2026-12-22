@@ -22,22 +22,51 @@
       </div>
     </div>
 
-    <!-- To-do strip -->
-    <div v-if="ui.alerts.length" class="flex flex-wrap gap-2">
-      <router-link
-        v-for="a in ui.alerts"
-        :key="a.key"
-        :to="a.to"
-        :class="['group inline-flex items-center gap-2 pl-3 pr-2.5 h-9 rounded-lg border text-[13px] transition-colors', TONE_BOX[a.tone]]"
-      >
-        <span :class="['font-bold tabular-nums', TONE_TEXT[a.tone]]">{{ bnNumber(a.count) }}</span>
-        <span class="text-[#4B5450]">{{ a.label.replace(/^টি /, '') }}</span>
-        <ArrowUpRight class="w-3.5 h-3.5 text-[#C4CBC8] group-hover:text-[#16A36A]" />
-      </router-link>
+    <!-- Today's work + setup checklist -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <section :class="['bg-white rounded-xl border border-[#ECEFED]', showSetup ? 'lg:col-span-7' : 'lg:col-span-12']">
+        <div class="px-4 py-3 border-b border-[#F0F2F1] flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-[#171C1A] flex items-center gap-2"><ListChecks class="w-4 h-4 text-[#16A36A]" /> আজকের কাজ</h3>
+          <span v-if="today.orders_today" class="text-xs text-[#69736E]">আজ {{ bnNumber(today.orders_today) }}টি অর্ডার এসেছে</span>
+        </div>
+        <div v-if="loading" class="p-4 space-y-2">
+          <div v-for="n in 3" :key="n" class="h-11 bg-slate-50 rounded animate-pulse"></div>
+        </div>
+        <ul v-else-if="tasks.length" class="divide-y divide-[#F0F2F1]">
+          <li v-for="t in tasks" :key="t.key" class="flex items-center gap-3 px-4 py-2.5">
+            <span :class="['min-w-9 h-9 px-2 rounded-lg flex items-center justify-center text-[14px] font-bold tabular-nums', TONE_BADGE[t.tone]]">{{ bnNumber(t.count) }}</span>
+            <div class="flex-1 min-w-0">
+              <p class="text-[13.5px] font-medium text-[#171C1A]">{{ t.label }}</p>
+              <p v-if="t.help" class="text-[11.5px] text-[#69736E]">{{ t.help }}</p>
+            </div>
+            <button v-if="t.action" type="button" class="adm-btn adm-btn-primary !py-1.5 whitespace-nowrap" :disabled="working" @click="t.action">{{ t.actionLabel }}</button>
+            <router-link :to="t.to" class="adm-btn !py-1.5 whitespace-nowrap">{{ t.linkLabel || 'দেখুন' }}</router-link>
+          </li>
+        </ul>
+        <p v-else class="px-4 py-8 text-center text-[13px] text-[#69736E]"><span class="text-emerald-600">✓</span> সব কাজ শেষ, এখন কিছু বাকি নেই।</p>
+      </section>
+
+      <section v-if="showSetup" class="lg:col-span-5 bg-white rounded-xl border border-[#ECEFED]">
+        <div class="px-4 py-3 border-b border-[#F0F2F1]">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-[#171C1A] flex items-center gap-2"><Rocket class="w-4 h-4 text-[#16A36A]" /> সাইট চালুর আগে সেটআপ</h3>
+            <span class="text-xs font-semibold text-[#69736E]">{{ bnNumber(setupDone) }}/{{ bnNumber(setup.length) }}</span>
+          </div>
+          <div class="mt-2 h-1.5 rounded-full bg-[#F0F2F1] overflow-hidden"><div class="h-full bg-[#16A36A] rounded-full transition-all" :style="{ width: `${(setupDone / setup.length) * 100}%` }"></div></div>
+        </div>
+        <ul class="divide-y divide-[#F0F2F1]">
+          <li v-for="s in setup" :key="s.key" class="flex items-start gap-3 px-4 py-2.5">
+            <CircleCheck v-if="s.done" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <Circle v-else class="w-5 h-5 text-[#C4CBC8] shrink-0 mt-0.5" />
+            <div class="flex-1 min-w-0">
+              <p :class="['text-[13px] font-medium', s.done ? 'text-[#9AA39F] line-through' : 'text-[#171C1A]']">{{ SETUP[s.key]?.label || s.key }}</p>
+              <p v-if="!s.done" class="text-[11.5px] text-[#69736E]">{{ SETUP[s.key]?.help }}</p>
+            </div>
+            <router-link v-if="!s.done" :to="s.to" class="text-xs font-semibold text-[#16A36A] hover:underline whitespace-nowrap mt-0.5">ঠিক করুন →</router-link>
+          </li>
+        </ul>
+      </section>
     </div>
-    <p v-else class="text-[13px] text-[#69736E] flex items-center gap-1.5">
-      <span class="text-emerald-600">✓</span> সব কাজ শেষ, এখন কিছু বাকি নেই।
-    </p>
 
     <!-- KPIs -->
     <div class="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3">
@@ -163,9 +192,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import {
-  Plus, ShoppingBag, Truck, LayoutTemplate, ArrowUpRight, Banknote, TrendingUp,
-  Wallet, UserPlus, Shirt, ChartColumn, TriangleAlert, Clock,
+  Plus, ShoppingBag, Truck, LayoutTemplate, Banknote, TrendingUp,
+  Wallet, UserPlus, Shirt, ChartColumn, TriangleAlert, Clock, ListChecks, Rocket, CircleCheck, Circle,
 } from 'lucide-vue-next';
+import { useToastStore } from '../../stores/toast';
 import {
   Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Filler,
 } from 'chart.js';
@@ -177,6 +207,7 @@ import StatusBadge from '../../components/admin/StatusBadge.vue';
 import { useAuthStore } from '../../stores/auth';
 import { useAdminUiStore } from '../../stores/adminUi';
 import { money, bnNumber } from '../../admin-nav';
+import { adminLang } from '../../admin-i18n/state';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Filler);
 
@@ -193,11 +224,54 @@ const lowStock = computed(() => data.value?.low_stock_products || []);
 const activities = computed(() => data.value?.recent_activities || []);
 const hasSales = computed(() => salesChart.value.some((d) => d.sales > 0));
 
-const TONE_TEXT = { warn: 'text-amber-600', danger: 'text-rose-600', info: 'text-sky-600' };
-const TONE_BOX = {
-  warn: 'border-amber-200/70 bg-amber-50/60 hover:bg-amber-50',
-  danger: 'border-rose-200/70 bg-rose-50/60 hover:bg-rose-50',
-  info: 'border-sky-200/70 bg-sky-50/60 hover:bg-sky-50',
+const toast = useToastStore();
+const TONE_BADGE = { warn: 'bg-amber-50 text-amber-700', danger: 'bg-rose-50 text-rose-700', info: 'bg-sky-50 text-sky-700', ok: 'bg-emerald-50 text-emerald-700' };
+
+// --- today's work
+const today = computed(() => data.value?.today || {});
+const working = ref(false);
+const badge = (key) => ui.alerts.find((a) => a.key === key)?.count || 0;
+
+const confirmAll = async () => {
+  const ids = today.value.to_confirm_ids || [];
+  if (!ids.length || !window.confirm(`${bnNumber(ids.length)}টি নতুন অর্ডার একসাথে কনফার্ম করবেন? গ্রাহকদের “অর্ডার কনফার্ম হয়েছে” ইমেইল যাবে।`)) return;
+  working.value = true;
+  try {
+    const res = await api.post('/admin/orders/bulk-status', { ids, order_status: 'confirmed', notify_customer: true });
+    toast.success(`${bnNumber(res.data.updated || 0)}টি অর্ডার কনফার্ম হয়েছে`);
+    await load();
+    ui.fetchBadges({ force: true });
+  } catch (e) {
+    toast.error(e.response?.data?.message || 'কনফার্ম হয়নি');
+  } finally {
+    working.value = false;
+  }
+};
+
+const tasks = computed(() => {
+  const t = today.value;
+  const can = (p) => authStore.hasPermission(p);
+  return [
+    can('view_orders') && t.to_confirm && { key: 'confirm', count: t.to_confirm, tone: 'warn', label: 'নতুন অর্ডার কনফার্ম করা বাকি', help: 'ফোন করে নিশ্চিত হয়ে কনফার্ম করুন', to: '/admin/orders?status=pending', linkLabel: 'এক এক করে দেখুন', action: can('update_orders') ? confirmAll : null, actionLabel: 'সব কনফার্ম' },
+    can('view_orders') && t.to_book && { key: 'book', count: t.to_book, tone: 'warn', label: 'কনফার্মড অর্ডার কুরিয়ারে বুক করা বাকি', help: 'অর্ডার পেজে টিক দিয়ে একসাথে Steadfast-এ বুক করা যায়', to: '/admin/orders?status=confirmed', linkLabel: 'বুক করুন' },
+    can('view_orders') && t.in_transit && { key: 'transit', count: t.in_transit, tone: 'info', label: 'পার্সেল পথে আছে', to: '/admin/logistics', linkLabel: 'অবস্থা দেখুন' },
+    t.out_of_stock && { key: 'oos', count: t.out_of_stock, tone: 'danger', label: 'পণ্যের স্টক শেষ', help: 'স্টক না থাকলে গ্রাহক কিনতে পারবে না', to: '/admin/inventory', linkLabel: 'স্টক যোগ করুন' },
+    badge('pending_returns') && { key: 'returns', count: badge('pending_returns'), tone: 'danger', label: 'রিটার্ন অনুরোধ অপেক্ষমাণ', to: '/admin/returns' },
+    badge('new_inquiries') && { key: 'msg', count: badge('new_inquiries'), tone: 'info', label: 'নতুন মেসেজ পড়া হয়নি', to: '/admin/messages' },
+    badge('unapproved_reviews') && { key: 'reviews', count: badge('unapproved_reviews'), tone: 'info', label: 'রিভিউ অনুমোদনের অপেক্ষায়', to: '/admin/reviews' },
+  ].filter(Boolean);
+});
+
+// --- one-time setup checklist (owners only)
+const setup = computed(() => data.value?.setup || []);
+const setupDone = computed(() => setup.value.filter((s) => s.done).length);
+const showSetup = computed(() => authStore.hasPermission('view_settings') && setup.value.length > 0 && setupDone.value < setup.value.length);
+const SETUP = {
+  courier: { label: 'Steadfast কুরিয়ার যুক্ত করুন', help: 'API Key ও Secret Key দিলে অর্ডার থেকেই পার্সেল বুক হবে' },
+  email: { label: 'ইমেইল (SMTP) চালু করুন', help: 'না হলে গ্রাহক অর্ডার কনফার্মের ইমেইল পাবে না' },
+  contact: { label: 'দোকানের আসল ফোন ও ইমেইল দিন', help: 'ফুটার ও যোগাযোগ পেজে এখনো নমুনা তথ্য আছে' },
+  invoice: { label: 'ইনভয়েসে দোকানের ঠিকানা ও ফোন দিন', help: 'প্রিন্ট করা ইনভয়েসে এগুলো ছাপা হয়' },
+  pages: { label: 'পেজ ও পলিসির লেখা নিজের মতো করুন', help: 'About, Shipping, Size guide — নমুনা লেখা বদলানো হয়নি' },
 };
 const ORDER_STATUS = {
   pending: 'অপেক্ষমাণ', confirmed: 'কনফার্ম', processing: 'প্রস্তুত হচ্ছে', ready_to_ship: 'শিপিং রেডি',
@@ -262,11 +336,12 @@ const baseOptions = (fmt) => ({
     y: { beginAtZero: true, grid: { color: '#EEF1EF' }, ticks: { color: '#69736E', font: { size: 11 }, precision: 0, callback: (v) => fmt(v) } },
   },
 });
-const lineOptions = baseOptions((v) => money(v));
-const barOptions = baseOptions((v) => `${v} টি`);
+// Charts draw on a canvas the admin language switch cannot reach, so their labels follow it here.
+const latinDigits = (s) => String(s).replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+const lineOptions = computed(() => baseOptions((v) => (adminLang.value === 'en' ? latinDigits(money(v)) : money(v))));
+const barOptions = computed(() => baseOptions((v) => (adminLang.value === 'en' ? `${v}` : `${bnNumber(v)} টি`)));
 
-onMounted(async () => {
-  ui.fetchBadges({ force: true });
+const load = async () => {
   try {
     const res = await api.get('/admin/dashboard');
     data.value = res.data.data;
@@ -275,5 +350,10 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
+};
+
+onMounted(() => {
+  ui.fetchBadges({ force: true });
+  load();
 });
 </script>

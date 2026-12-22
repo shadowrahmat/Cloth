@@ -2,8 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\BlogCategory;
-use App\Models\BlogPost;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Collection;
@@ -11,12 +9,10 @@ use App\Models\ContactMessage;
 use App\Models\Coupon;
 use App\Models\NewsletterSubscriber;
 use App\Models\Page;
-use App\Models\ReturnRequest;
-use App\Models\Shipment;
 use App\Models\ShippingMethod;
-use App\Models\ShippingZone;
 use App\Models\SocialGalleryItem;
 use App\Models\Testimonial;
+use Exception;
 
 class ResourceRegistry
 {
@@ -24,7 +20,7 @@ class ResourceRegistry
 
     public static function boot(): void
     {
-        if (! empty(static::$resources)) {
+        if (!empty(static::$resources)) {
             return;
         }
 
@@ -137,7 +133,6 @@ class ResourceRegistry
                 'max_discount_amount' => 'nullable|numeric|min:0',
                 'expires_at' => 'nullable|date',
                 'usage_limit' => 'nullable|integer|min:1',
-                'per_user_limit' => 'nullable|integer|min:1',
                 'is_active' => 'nullable|boolean',
             ],
             'permission' => 'manage_coupons',
@@ -230,8 +225,10 @@ class ResourceRegistry
             'slug_source' => 'title',
             'rules' => [
                 'title' => 'required|string|max:255',
-                'slug' => 'nullable|string|max:255',
+                // lower-case English letters, digits and dashes; must be unique (the update path appends ",{id}")
+                'slug' => 'nullable|string|max:255|regex:/^[a-z0-9]+(-[a-z0-9]+)*$/|unique:pages,slug',
                 'content' => 'nullable|string',
+                'blocks' => 'nullable|array|max:200', // cleaned by the Page model (HasContentBlocks)
                 'template' => 'nullable|string|max:50',
                 'is_active' => 'nullable|boolean',
                 'seo_title' => 'nullable|string|max:255',
@@ -281,7 +278,7 @@ class ResourceRegistry
         ]);
 
         static::register('returns', [
-            'model' => ReturnRequest::class,
+            'model' => \App\Models\ReturnRequest::class,
             'label' => 'Returns & Exchanges',
             'singular' => 'Return Request',
             'icon' => 'RotateCcw',
@@ -301,7 +298,7 @@ class ResourceRegistry
         ]);
 
         static::register('shipments', [
-            'model' => Shipment::class,
+            'model' => \App\Models\Shipment::class,
             'label' => 'Logistics & Consignments',
             'singular' => 'Shipment',
             'icon' => 'Truck',
@@ -320,7 +317,7 @@ class ResourceRegistry
         ]);
 
         static::register('blog-posts', [
-            'model' => BlogPost::class,
+            'model' => \App\Models\BlogPost::class,
             'label' => 'Blog Posts',
             'singular' => 'Post',
             'icon' => 'BookOpen',
@@ -344,7 +341,7 @@ class ResourceRegistry
         ]);
 
         static::register('blog-categories', [
-            'model' => BlogCategory::class,
+            'model' => \App\Models\BlogCategory::class,
             'label' => 'Blog Categories',
             'singular' => 'Category',
             'icon' => 'Tag',
@@ -365,7 +362,7 @@ class ResourceRegistry
         ]);
 
         static::register('shipping-zones', [
-            'model' => ShippingZone::class,
+            'model' => \App\Models\ShippingZone::class,
             'label' => 'Shipping Zones',
             'singular' => 'Zone',
             'icon' => 'MapPin',
@@ -392,21 +389,18 @@ class ResourceRegistry
     public static function get(string $key): ?array
     {
         static::boot();
-
         return static::$resources[$key] ?? null;
     }
 
     public static function has(string $key): bool
     {
         static::boot();
-
         return isset(static::$resources[$key]);
     }
 
     public static function all(): array
     {
         static::boot();
-
         return static::$resources;
     }
 }

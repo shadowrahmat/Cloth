@@ -29,9 +29,9 @@ class CartController extends Controller
         $request->validate([
             'product_id' => 'required|exists:products,id',
             'variant_id' => 'nullable|exists:product_variants,id',
-            'quantity' => 'nullable|integer|min:1|max:50',
-            'color' => 'nullable|string|max:50',
-            'size' => 'nullable|string|max:50',
+            'quantity' => 'nullable|integer|min:1',
+            'color' => 'nullable|string',
+            'size' => 'nullable|string',
         ]);
 
         $cart = $this->cartService->getOrCreateCart($request);
@@ -64,7 +64,7 @@ class CartController extends Controller
     public function updateQuantity(Request $request, int $itemId): JsonResponse
     {
         $request->validate([
-            'quantity' => 'required|integer|min:0|max:50',
+            'quantity' => 'required|integer|min:0',
         ]);
 
         $cart = $this->cartService->getOrCreateCart($request);
@@ -105,30 +105,25 @@ class CartController extends Controller
 
         $coupon = Coupon::where('code', strtoupper($request->code))->first();
 
-        if (! $coupon) {
+        if (!$coupon) {
             return response()->json([
                 'success' => false,
                 'message' => 'Coupon code not found.',
             ], 404);
         }
 
-        $userId = $request->user('sanctum')?->id;
-
-        if (! $coupon->isValidFor($subtotal, $userId)) {
-            $msg = 'Coupon is expired, inactive, or has reached its usage limit.';
+        if (!$coupon->isValidFor($subtotal)) {
+            $msg = 'Coupon is expired or inactive.';
             if ($coupon->min_order_amount > 0 && $subtotal < $coupon->min_order_amount) {
-                $msg = "Minimum order value of \${$coupon->min_order_amount} required for this coupon.";
-            } elseif ($coupon->per_user_limit !== null && $userId && $coupon->getUserUsageCount($userId) >= $coupon->per_user_limit) {
-                $msg = 'You have reached the maximum usage limit for this coupon.';
+                $msg = "Minimum order value of Tk {$coupon->min_order_amount} required for this coupon.";
             }
-
             return response()->json([
                 'success' => false,
                 'message' => $msg,
             ], 422);
         }
 
-        $discount = $coupon->calculateDiscount($subtotal, $userId);
+        $discount = $coupon->calculateDiscount($subtotal);
 
         return response()->json([
             'success' => true,

@@ -1,11 +1,12 @@
 import axios from 'axios';
 
-// Get or generate session ID for guest carts
+// Get or generate high-entropy session ID for guest carts
 let sessionId = localStorage.getItem('atelier_session_id');
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-// An ID made by an older version (Math.random) is replaced; the server only accepts UUIDs.
-if (!sessionId || !UUID.test(sessionId)) {
-    sessionId = crypto.randomUUID();
+if (!sessionId) {
+    const randomPart = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '')
+        : Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+    sessionId = 'sess_' + randomPart;
     localStorage.setItem('atelier_session_id', sessionId);
 }
 
@@ -18,9 +19,23 @@ const api = axios.create({
     },
 });
 
+// Admin preview frame: /?preview=TOKEN shows unpublished drafts. Kept in memory
+// only (not storage), so it never leaks into a normal visit of the site.
+export const previewToken = (() => {
+    try {
+        const t = new URLSearchParams(window.location.search).get('preview') || '';
+        return /^[A-Za-z0-9]{40}$/.test(t) && !window.location.pathname.startsWith('/admin') ? t : '';
+    } catch {
+        return '';
+    }
+})();
+
 // Request interceptor: inject Sanctum token if present
 api.interceptors.request.use(
     (config) => {
+        if (previewToken && !config.url?.startsWith('/admin')) {
+            config.headers['X-Preview-Token'] = previewToken;
+        }
         // Admin token has priority for /admin endpoints
         if (config.url?.startsWith('/admin')) {
             const adminToken = localStorage.getItem('atelier_admin_token');

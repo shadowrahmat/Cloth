@@ -62,19 +62,19 @@ defineProps({
   },
   title: {
     type: String,
-    default: 'Confirm Action',
+    default: 'নিশ্চিত করুন',
   },
   message: {
     type: String,
-    default: 'Are you sure you want to proceed with this action?',
+    default: 'আপনি কি কাজটি করতে চান?',
   },
   confirmText: {
     type: String,
-    default: 'Confirm',
+    default: 'হ্যাঁ, করুন',
   },
   cancelText: {
     type: String,
-    default: 'Cancel',
+    default: 'বাতিল',
   },
   confirmVariant: {
     type: String,

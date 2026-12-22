@@ -342,9 +342,14 @@ class StoreMailer
         }
     }
 
-    /** Queue an order email to go out after the HTTP response, so checkout is never slowed down by SMTP. */
+    /** Queue an order email to go out asynchronously so checkout/PHP-FPM workers are never slowed down by SMTP. */
     public static function afterResponse(string $key, int $orderId): void
     {
+        if (! app()->runningUnitTests() && config('queue.default') !== 'sync') {
+            \App\Jobs\SendStoreEmailJob::dispatch($key, $orderId);
+            return;
+        }
+
         dispatch(fn () => app(self::class)->sendForOrder($key, $orderId))->afterResponse();
     }
 

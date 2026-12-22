@@ -33,8 +33,8 @@ class InventoryController extends Controller
             }
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $products = $query->paginate($perPage);
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
+        $products = $query->orderBy('stock')->orderBy('name')->paginate($perPage);
 
         return response()->json([
             'success' => true,
@@ -62,22 +62,39 @@ class InventoryController extends Controller
         try {
             $product = Product::lockForUpdate()->findOrFail($request->product_id);
             $prevStock = $product->stock;
-            $newStock = max(0, $prevStock + (int) $request->quantity);
+            $change = (int) $request->quantity;
 
-            $product->update(['stock' => $newStock]);
-
-            if ($request->variant_id) {
-                $variant = ProductVariant::lockForUpdate()->find($request->variant_id);
-                if ($variant) {
-                    $variant->update(['stock' => max(0, $variant->stock + (int) $request->quantity)]);
+            // A product with sizes/colours keeps its stock per variant and the
+            // product total is their sum, so a variant must be chosen.
+            if ($product->variants()->exists()) {
+                $variant = $request->variant_id
+                    ? ProductVariant::lockForUpdate()->where('product_id', $product->id)->find($request->variant_id)
+                    : null;
+                if (! $variant) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'এই পণ্যের সাইজ/রং আছে — কোনটার স্টক বদলাবেন, বেছে নিন।',
+                        'errors' => ['variant_id' => ['Choose a size/colour.']],
+                    ], 422);
                 }
+                $newVariantStock = max(0, $variant->stock + $change);
+                $change = $newVariantStock - $variant->stock; // what was actually applied (never below 0)
+                $variant->update(['stock' => $newVariantStock]);
             }
+
+            // With variants the total is always their sum, which also repairs a
+            // total that had drifted from the per-size numbers.
+            $newStock = isset($variant)
+                ? (int) $product->variants()->sum('stock')
+                : max(0, $prevStock + $change);
+            $product->update(['stock' => $newStock]);
 
             $movement = InventoryMovement::create([
                 'product_id' => $product->id,
                 'variant_id' => $request->variant_id,
                 'type' => $request->type,
-                'quantity' => (int) $request->quantity,
+                'quantity' => $change,
                 'previous_stock' => $prevStock,
                 'current_stock' => $newStock,
                 'reference_type' => 'Manual',
@@ -123,7 +140,7 @@ class InventoryController extends Controller
             $query->where('product_id', $productId);
         }
 
-        $perPage = (int) $request->input('per_page', 20);
+        $perPage = max(1, min(100, (int) $request->input('per_page', 20)));
         $movements = $query->paginate($perPage);
 
         return response()->json([

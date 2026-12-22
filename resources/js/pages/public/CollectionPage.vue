@@ -157,13 +157,17 @@ import { bnNumber, taka } from '../../utils/bn';
 const route = useRoute();
 const router = useRouter();
 
-const SORTS = [
+// 'relevance' (best match first) is offered only while searching
+const ALL_SORTS = [
+  { value: 'relevance', label: 'সবচেয়ে মিল আগে' },
   { value: 'newest', label: 'নতুন আগে' },
   { value: 'bestseller', label: 'জনপ্রিয়' },
   { value: 'price_asc', label: 'দাম: কম → বেশি' },
   { value: 'price_desc', label: 'দাম: বেশি → কম' },
   { value: 'discount', label: 'বেশি ছাড়' },
 ];
+const SORTS = computed(() => ALL_SORTS.filter((o) => o.value !== 'relevance' || filters.search));
+const defaultSort = (search) => (search ? 'relevance' : 'newest');
 
 // --- what this page is (all products / a category / a curated collection)
 const slug = computed(() => route.params.slug || '');
@@ -199,7 +203,7 @@ const fromQuery = (q) => ({
   max_price: num(q.max),
   on_sale: q.sale === '1',
   in_stock: q.stock === '1',
-  sort: q.sort || 'newest',
+  sort: q.sort || defaultSort(q.q),
   search: q.q || '',
 });
 const filters = reactive(fromQuery(route.query));
@@ -213,13 +217,14 @@ const toQuery = (f) => {
   if (f.max_price !== null) q.max = f.max_price;
   if (f.on_sale) q.sale = '1';
   if (f.in_stock) q.stock = '1';
-  if (f.sort !== 'newest') q.sort = f.sort;
+  if (f.sort !== defaultSort(f.search)) q.sort = f.sort;
   if (f.search) q.q = f.search;
   return q;
 };
 
 const update = (patch) => {
   Object.assign(filters, patch);
+  if (!filters.search && filters.sort === 'relevance') filters.sort = 'newest';
   router.replace({ query: toQuery(filters) });
 };
 const clearAll = () => update({ categories: [], size: [], color: [], min_price: null, max_price: null, on_sale: false, in_stock: false, search: '' });

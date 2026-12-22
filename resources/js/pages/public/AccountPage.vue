@@ -1,8 +1,8 @@
 <template>
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14">
     <!-- ======================= SIGNED OUT ======================= -->
-    <div v-if="!auth.isCustomerAuthenticated" class="grid lg:grid-cols-2 gap-8 lg:gap-16 items-center">
-      <section class="order-2 lg:order-1 space-y-6" v-reveal>
+    <div v-if="!auth.isCustomerAuthenticated" class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
+      <section class="order-2 lg:order-1 lg:col-span-6 xl:col-span-7 space-y-6" v-reveal>
         <div>
           <h1 class="font-serif text-3xl sm:text-4xl text-[#111111] leading-tight">আপনার অ্যাকাউন্ট</h1>
           <p class="mt-2 text-[15px] text-[#69736E]">লগইন করলে কেনাকাটা আরও সহজ।</p>
@@ -15,7 +15,7 @@
         </ul>
       </section>
 
-      <section class="order-1 lg:order-2 bg-white rounded-2xl border border-[#E5DED3] p-6 sm:p-8" v-reveal="{ delay: 80 }">
+      <section class="order-1 lg:order-2 lg:col-span-6 xl:col-span-5 bg-white rounded-2xl border border-[#E5DED3] p-6 sm:p-8" v-reveal="{ delay: 80 }">
         <div class="grid grid-cols-2 p-1 rounded-full bg-[#F7F5F0] mb-6" role="tablist">
           <button v-for="t in [['login', 'লগইন'], ['register', 'নতুন অ্যাকাউন্ট']]" :key="t[0]" type="button" role="tab" :aria-selected="authTab === t[0]"
                   @click="authTab = t[0]; authError = ''"

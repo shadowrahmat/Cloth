@@ -15,14 +15,14 @@
       >
         <div
           :class="[
-            'w-full bg-white rounded-lg shadow-2xl border border-[#E7EBE8] overflow-hidden flex flex-col max-h-[90vh] my-auto transform transition-all duration-200',
+            'w-full bg-white rounded-2xl shadow-2xl border border-admin-border overflow-hidden flex flex-col max-h-[90vh] my-auto transform transition-all duration-200',
             sizeClass
           ]"
         >
           <!-- Header -->
-          <div class="px-6 py-4 border-b border-[#E7EBE8] flex items-center justify-between bg-[#F7F8FA]">
+          <div class="px-6 py-4 border-b border-admin-border flex items-center justify-between bg-white">
             <div>
-              <h3 class="text-base font-semibold text-[#171C1A]">
+              <h3 class="text-base font-semibold text-admin-text">
                 <slot name="title">{{ title }}</slot>
               </h3>
               <p v-if="subtitle" class="text-xs text-[#69736E] mt-0.5">{{ subtitle }}</p>
@@ -32,7 +32,7 @@
               type="button"
               @click="$emit('close')"
               class="p-1.5 text-[#69736E] hover:text-[#171C1A] hover:bg-slate-200/60 rounded-md transition-colors"
-              aria-label="Close"
+              aria-label="বন্ধ করুন"
             >
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -46,7 +46,7 @@
           </div>
 
           <!-- Footer -->
-          <div v-if="$slots.footer" class="px-6 py-4 bg-[#F7F8FA] border-t border-[#E7EBE8] flex items-center justify-end gap-3">
+          <div v-if="$slots.footer" class="px-6 py-4 bg-admin-bg border-t border-admin-border flex items-center justify-end gap-3">
             <slot name="footer"></slot>
           </div>
         </div>

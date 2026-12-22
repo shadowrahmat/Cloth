@@ -31,6 +31,7 @@ class SiteConfig
                 'logo' => '/images/logo-transparent.png',
                 'logo_light' => '/images/logo-white.png',
                 'favicon' => '/images/logo-transparent.png',
+                'preloader_enabled' => true,
             ],
             // Cart drawer: "add ৳X more for free delivery" progress bar (0 = hide)
             'shop' => [
@@ -197,6 +198,9 @@ class SiteConfig
             'seo' => [
                 'title' => 'DRAWER CLOTHING | প্রিমিয়াম পোশাক অনলাইন শপ',
                 'description' => 'পাঞ্জাবি, টি-শার্ট, শার্ট, প্যান্ট ও লেডিস কালেকশন — সারাদেশে হোম ডেলিভারি।',
+                'meta_pixel_id' => '',
+                'ga4_id' => '',
+                'gtm_id' => '',
             ],
         ];
     }
@@ -229,6 +233,54 @@ class SiteConfig
         Cache::forget(self::cacheKey());
 
         return self::get();
+    }
+
+    // ---------------------------------------------------------------- drafts + what visitors see
+
+    public const DRAFT_KEY = 'appearance_draft';
+
+    /** Unpublished changes merged over the defaults, or null when there are none. */
+    public static function draft(): ?array
+    {
+        $saved = json_decode((string) SiteSetting::where('key', self::DRAFT_KEY)->value('value'), true);
+
+        return is_array($saved) ? self::merge(self::defaults(), $saved) : null;
+    }
+
+    public static function saveDraft(array $config): array
+    {
+        $config = Arr::only($config, array_keys(self::defaults()));
+        SiteSetting::updateOrCreate(
+            ['key' => self::DRAFT_KEY],
+            ['value' => json_encode($config, JSON_UNESCAPED_UNICODE), 'group' => 'appearance', 'type' => 'json'],
+        );
+
+        return self::draft();
+    }
+
+    public static function discardDraft(): void
+    {
+        SiteSetting::where('key', self::DRAFT_KEY)->delete();
+    }
+
+    /**
+     * The config the storefront renders: the draft inside the admin preview
+     * frame, otherwise the published one with the announcement bar switched
+     * off outside its scheduled dates.
+     */
+    public static function forVisitor(): array
+    {
+        if (Preview::active() && ($draft = self::draft())) {
+            return $draft;
+        }
+
+        $config = self::get();
+        $a = $config['announcement'] ?? [];
+        if (! empty($a['enabled']) && ! Schedule::isLive($a['starts_at'] ?? null, $a['ends_at'] ?? null)) {
+            $config['announcement']['enabled'] = false;
+        }
+
+        return $config;
     }
 
     public static function reset(): array

@@ -1,10 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from './stores/auth';
-import { navGroups } from './admin-nav';
 
-// Layouts
+// Layouts: PublicLayout ships in the main bundle; AdminLayout is lazy-loaded so
+// storefront visitors never download the admin shell or admin-i18n.
 import PublicLayout from './layouts/PublicLayout.vue';
-import AdminLayout from './layouts/AdminLayout.vue';
+const AdminLayout = () => import('./layouts/AdminLayout.vue');
 
 // Public Pages: the homepage ships in the main bundle for a fast first paint,
 // every other page is code-split and loaded on demand.
@@ -38,7 +38,6 @@ const RolesPage = () => import('./pages/admin/RolesPage.vue');
 const ResourceListPage = () => import('./pages/admin/ResourceListPage.vue');
 const ResourceFormPage = () => import('./pages/admin/ResourceFormPage.vue');
 const ReportsPage = () => import('./pages/admin/ReportsPage.vue');
-const SalesAnalysisPage = () => import('./pages/admin/SalesAnalysisPage.vue');
 const CustomersPage = () => import('./pages/admin/CustomersPage.vue');
 const CouponsPage = () => import('./pages/admin/CouponsPage.vue');
 const MessagesPage = () => import('./pages/admin/MessagesPage.vue');
@@ -185,12 +184,8 @@ const routes = [
         component: ReportsPage,
         meta: { title: 'Sales & Financial Reports' }
       },
-      {
-        path: 'reports/sales',
-        name: 'admin.reports.sales',
-        component: SalesAnalysisPage,
-        meta: { title: 'Visual Sales Analysis' }
-      },
+      // The old separate analysis page is part of the sales report now.
+      { path: 'reports/sales', redirect: '/admin/reports' },
       {
         path: 'products',
         name: 'admin.products',
@@ -359,19 +354,7 @@ const router = createRouter({
   }
 });
 
-// The permission an /admin page needs, taken from the sidebar entry that owns the path
-// (longest match wins, so /admin/resources/testimonials beats /admin).
-const adminNavItems = navGroups.flatMap((g) => g.items).filter((i) => i.to !== '/admin');
-const permissionForPath = (path) => {
-  const owner = adminNavItems
-    .filter((i) => path === i.to || path.startsWith(`${i.to}/`))
-    .sort((a, b) => b.to.length - a.to.length)[0];
-  return owner?.permission || null;
-};
-
-let adminPermissionsLoaded = false;
-
-router.beforeEach(async (to, from, next) => {
+router.beforeEach((to, from, next) => {
   // Document title: "<page> | <site name>" (site name/SEO title come from Admin → সাইট কাস্টমাইজ)
   const site = window.__SITE__ || {};
   const siteName = site.branding?.site_name || 'DRAWER CLOTHING';
@@ -389,20 +372,6 @@ router.beforeEach(async (to, from, next) => {
     if (!authStore.isAdminAuthenticated) {
       return next({ name: 'admin.login', query: { redirect: to.fullPath } });
     }
-
-    // Pick up role changes made since login, once per page load, before any admin page renders.
-    if (!adminPermissionsLoaded) {
-      adminPermissionsLoaded = true;
-      await authStore.refreshAdmin();
-      if (!authStore.isAdminAuthenticated) {
-        return next({ name: 'admin.login', query: { redirect: to.fullPath } });
-      }
-    }
-
-    const needed = permissionForPath(to.path);
-    if (needed && !authStore.hasPermission(needed)) {
-      return next({ name: 'admin.dashboard' });
-    }
   }
 
   if (to.meta.guestOnly && authStore.isAdminAuthenticated) {
@@ -410,6 +379,20 @@ router.beforeEach(async (to, from, next) => {
   }
 
   next();
+});
+
+// Bangla / English switch for the admin (see admin-i18n). Loaded only for /admin,
+// so storefront visitors never download the phrase book.
+let adminI18n = null;
+router.afterEach((to) => {
+  if (to.path.startsWith('/admin')) {
+    import('./admin-i18n').then((m) => {
+      adminI18n = m;
+      m.startAdminI18n();
+    });
+  } else if (adminI18n) {
+    adminI18n.stopAdminI18n();
+  }
 });
 
 export default router;

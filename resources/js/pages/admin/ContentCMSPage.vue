@@ -1,255 +1,192 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E7EBE8]">
-      <div>
-        <h2 class="text-xl font-bold tracking-tight text-[#171C1A]">Pages & Policy Content CMS</h2>
-        <p class="text-xs text-[#69736E] mt-0.5">Edit store policies, About Us manifesto, FAQs, and brand editorial pages.</p>
-      </div>
+  <div class="space-y-5">
+    <PageHeader title="পেজ ও পলিসি" subtitle="শিপিং ও রিটার্ন পলিসি, সাইজ গাইড, শর্তাবলি — এমন আলাদা পেজ। ব্লক দিয়ে সাজান: শিরোনাম, লেখা, ছবি, প্রশ্ন-উত্তর, বোতাম।">
+      <template #actions>
+        <button type="button" class="adm-btn adm-btn-primary" @click="openNew"><Plus :size="16" /> নতুন পেজ</button>
+      </template>
+    </PageHeader>
 
-      <div class="flex items-center gap-3">
-        <button
-          type="button"
-          v-can="'create_cms'" @click="openCreateModal"
-          class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#14382A] text-white text-xs font-semibold rounded-md hover:bg-[#16A36A] transition-colors shadow-xs"
-        >
-          <span>+</span>
-          <span>Create Page</span>
-        </button>
+    <div class="adm-card">
+      <div v-if="loading" class="p-4 space-y-3">
+        <div v-for="n in 4" :key="n" class="h-14 rounded-lg bg-admin-bg animate-pulse"></div>
       </div>
+      <EmptyState v-else-if="!pages.length" :icon="FileText" title="এখনো কোনো পেজ নেই" text="যেমন: শিপিং ও রিটার্ন পলিসি, সাইজ গাইড, প্রাইভেসি পলিসি।">
+        <button type="button" class="adm-btn adm-btn-primary" @click="openNew"><Plus :size="16" /> প্রথম পেজ বানান</button>
+      </EmptyState>
+      <ul v-else class="divide-y divide-admin-border">
+        <li v-for="p in pages" :key="p.id" class="flex items-center gap-3 px-4 py-3 hover:bg-admin-bg/60">
+          <span class="w-9 h-9 rounded-lg bg-emerald-50 text-admin-sidebar flex items-center justify-center shrink-0"><FileText :size="17" /></span>
+          <button type="button" class="flex-1 min-w-0 text-left" @click="openEdit(p)">
+            <p class="font-semibold text-admin-text truncate">{{ p.title }}</p>
+            <p class="text-[12px] text-admin-muted font-mono truncate">/pages/{{ p.slug }}</p>
+          </button>
+          <StatusBadge :status="p.is_active ? 'published' : 'draft'" />
+          <a :href="`/pages/${p.slug}`" target="_blank" rel="noopener" class="adm-btn adm-btn-ghost px-2" title="সাইটে দেখুন"><ExternalLink :size="15" /></a>
+          <button type="button" class="adm-btn" @click="openEdit(p)"><Pencil :size="15" /> এডিট</button>
+          <button type="button" class="adm-btn adm-btn-ghost adm-btn-danger px-2" title="মুছুন" @click="remove(p)"><Trash2 :size="15" /></button>
+        </li>
+      </ul>
     </div>
 
-    <!-- Pages Table -->
-    <div class="bg-white rounded-lg border border-[#E7EBE8] overflow-hidden shadow-xs">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead>
-            <tr class="bg-[#F7F8FA] text-[#69736E] border-b border-[#E7EBE8]">
-              <th class="py-3 px-4 font-semibold">Page Title</th>
-              <th class="py-3 px-4 font-semibold">Slug / URL</th>
-              <th class="py-3 px-4 font-semibold">Template</th>
-              <th class="py-3 px-4 font-semibold text-center">Status</th>
-              <th class="py-3 px-4 font-semibold text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[#E7EBE8]">
-            <tr v-for="page in pages" :key="page.id" class="hover:bg-[#F7F8FA]">
-              <td class="py-3 px-4 font-semibold text-[#171C1A]">
-                <div>{{ page.title }}</div>
-                <div v-if="page.seo_title" class="text-[11px] text-[#69736E]">SEO: {{ page.seo_title }}</div>
-              </td>
-              <td class="py-3 px-4 font-mono text-[#14382A]">
-                <router-link :to="`/pages/${page.slug}`" target="_blank" class="hover:underline flex items-center gap-1">
-                  <span>/pages/{{ page.slug }}</span>
-                  <span class="text-[10px]">↗</span>
-                </router-link>
-              </td>
-              <td class="py-3 px-4 capitalize text-[#69736E]">
-                {{ page.template || 'Default' }}
-              </td>
-              <td class="py-3 px-4 text-center">
-                <StatusBadge :status="page.is_active ? 'active' : 'inactive'" />
-              </td>
-              <td class="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                <button
-                  type="button"
-                  v-can="'update_cms'" @click="openEditModal(page)"
-                  class="px-2.5 py-1 text-xs text-[#14382A] hover:bg-slate-100 rounded-md transition-colors font-medium"
-                >
-                  Edit Page
-                </button>
-                <button
-                  type="button"
-                  v-can="'delete_cms'" @click="deletePage(page.id)"
-                  class="px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
-                >
-                  Delete
-                </button>
-              </td>
-            </tr>
-            <tr v-if="!pages.length">
-              <td colspan="5" class="py-8 text-center text-slate-400">No CMS pages registered yet.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Page Editor Modal -->
-    <BaseModal
-      :is-open="isModalOpen"
-      :title="editingId ? 'Edit Page' : 'Create New CMS Page'"
-      size="xl"
-      @close="isModalOpen = false"
+    <ContentEditorShell
+      :open="!!form"
+      kind="পেজ"
+      :title="form?.title"
+      v-model:blocks="blocksModel"
+      :dirty="dirty"
+      :saving="saving"
+      :view-url="form?.id && savedActive ? `/pages/${form.slug}` : ''"
+      :revision-key="form?.id ? `page:${form.id}` : ''"
+      @save="save"
+      @close="form = null"
+      @restored="openEdit({ id: form.id }); load()"
     >
-      <form @submit.prevent="savePage" class="space-y-4 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-[#171C1A] mb-1">Page Title *</label>
-            <input
-              v-model="form.title"
-              type="text"
-              required
-              class="w-full bg-white border border-[#E7EBE8] rounded-md px-3 py-2 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-            />
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-[#171C1A] mb-1">Layout Template</label>
-            <select
-              v-model="form.template"
-              class="w-full bg-white border border-[#E7EBE8] rounded-md px-3 py-2 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-            >
-              <option value="default">Default Article</option>
-              <option value="about">About Brand</option>
-              <option value="policy">Legal Policy</option>
-              <option value="faq">FAQ Layout</option>
-            </select>
-          </div>
-        </div>
-
+      <template #top>
+        <input v-model="form.title" maxlength="255" class="w-full bg-transparent text-2xl font-bold text-admin-text placeholder:text-admin-muted/60 focus:outline-none" placeholder="পেজের নাম, যেমন: শিপিং ও রিটার্ন পলিসি" />
+        <p v-if="errors.title" class="adm-error">{{ errors.title }}</p>
+      </template>
+      <template #preview-head>
+        <h1 class="font-serif text-3xl sm:text-4xl text-[#111111] pb-6 mb-8 border-b border-[#D8CCBC]/40">{{ form.title || 'পেজের নাম' }}</h1>
+      </template>
+      <template #sidebar>
         <div>
-          <label class="block text-xs font-semibold text-[#171C1A] mb-1">Page Content (HTML / Markdown / Body) *</label>
-          <textarea
-            v-model="form.content"
-            rows="10"
-            required
-            placeholder="Write page content..."
-            class="w-full font-mono text-xs bg-white border border-[#E7EBE8] rounded-md p-3 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-          ></textarea>
+          <span class="adm-label">অবস্থা</span>
+          <label class="flex items-center justify-between gap-3 rounded-lg border border-admin-border px-3 py-2.5 cursor-pointer">
+            <span class="text-[13px]">{{ form.is_active ? 'সাইটে প্রকাশিত' : 'ড্রাফট (লুকানো)' }}</span>
+            <input v-model="form.is_active" type="checkbox" class="w-4 h-4 accent-admin-sidebar" />
+          </label>
         </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold text-[#171C1A] mb-1">SEO Meta Title</label>
-            <input
-              v-model="form.seo_title"
-              type="text"
-              class="w-full bg-white border border-[#E7EBE8] rounded-md px-3 py-2 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-            />
+        <div>
+          <label class="adm-label" for="pg-slug">পেজের লিংক</label>
+          <div class="flex items-center rounded-[9px] border border-[#D5DCD8] focus-within:border-admin-accent">
+            <span class="pl-3 text-[12.5px] text-admin-muted">/pages/</span>
+            <input id="pg-slug" v-model.trim="form.slug" class="flex-1 min-w-0 py-2 pr-3 bg-transparent text-[13px] font-mono focus:outline-none" placeholder="shipping-returns" @input="slugTouched = true" />
           </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-[#171C1A] mb-1">SEO Meta Description</label>
-            <input
-              v-model="form.seo_description"
-              type="text"
-              class="w-full bg-white border border-[#E7EBE8] rounded-md px-3 py-2 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-            />
+          <p v-if="errors.slug" class="adm-error">{{ errors.slug }}</p>
+          <p v-else class="adm-help">শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা আর - । প্রকাশের পর বদলালে পুরনো লিংক কাজ করবে না।</p>
+        </div>
+        <details class="rounded-lg border border-admin-border" open>
+          <summary class="px-3 py-2 text-[12.5px] font-semibold text-admin-text cursor-pointer select-none">গুগল ও শেয়ার (SEO)</summary>
+          <div class="px-3 pb-3 space-y-2.5">
+            <div>
+              <label class="adm-label" for="pg-seo-t">গুগলে শিরোনাম</label>
+              <input id="pg-seo-t" v-model="form.seo_title" maxlength="255" class="adm-input" :placeholder="form.title" />
+            </div>
+            <div>
+              <label class="adm-label" for="pg-seo-d">গুগলে ছোট বিবরণ</label>
+              <textarea id="pg-seo-d" v-model="form.seo_description" rows="3" maxlength="300" class="adm-input" placeholder="১৫০–১৬০ অক্ষরে পেজটা কী নিয়ে"></textarea>
+              <p class="adm-help">{{ (form.seo_description || '').length }}/১৬০</p>
+            </div>
           </div>
-        </div>
-
-        <div class="flex items-center gap-2 pt-2">
-          <input
-            v-model="form.is_active"
-            type="checkbox"
-            id="page_active"
-            class="rounded border-slate-300 text-[#16A36A] focus:ring-[#16A36A]"
-          />
-          <label for="page_active" class="text-xs font-medium text-[#171C1A]">Publish page on public storefront</label>
-        </div>
-
-        <div class="pt-4 flex justify-end gap-3 border-t border-[#E7EBE8]">
-          <button
-            type="button"
-            @click="isModalOpen = false"
-            class="px-4 py-2 border border-[#E7EBE8] text-xs font-semibold text-[#171C1A] rounded-md hover:bg-slate-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            class="px-4 py-2 bg-[#14382A] hover:bg-[#16A36A] text-white text-xs font-semibold rounded-md shadow-xs transition-colors"
-          >
-            Save Page
-          </button>
-        </div>
-      </form>
-    </BaseModal>
+        </details>
+      </template>
+    </ContentEditorShell>
   </div>
 </template>
 
 <script setup>
-import { useAdminDeepLink } from '../../composables/useAdminDeepLink';
-import { ref, onMounted } from 'vue';
-import BaseModal from '../../components/admin/BaseModal.vue';
+import { ref, computed, watch, onMounted } from 'vue';
+import { Plus, FileText, Pencil, Trash2, ExternalLink } from 'lucide-vue-next';
+import PageHeader from '../../components/admin/ui/PageHeader.vue';
+import EmptyState from '../../components/admin/ui/EmptyState.vue';
 import StatusBadge from '../../components/admin/StatusBadge.vue';
+import ContentEditorShell from '../../components/admin/ContentEditorShell.vue';
 import { useToastStore } from '../../stores/toast';
+import { useAdminDeepLink } from '../../composables/useAdminDeepLink';
 import api from '../../api';
 
 const toast = useToastStore();
 const pages = ref([]);
-const isModalOpen = ref(false);
-const editingId = ref(null);
+const loading = ref(true);
+const form = ref(null);
+const snapshot = ref('');
+const saving = ref(false);
+const errors = ref({});
+const slugTouched = ref(false);
+const savedActive = ref(false);
 
-const form = ref({
-  title: '',
-  template: 'default',
-  content: '',
-  seo_title: '',
-  seo_description: '',
-  is_active: true,
+const blocksModel = computed({
+  get: () => form.value?.blocks || [],
+  set: (v) => { form.value.blocks = v; },
+});
+const serialize = (f) => JSON.stringify(f && { ...f, blocks: f.blocks });
+const dirty = computed(() => !!form.value && serialize(form.value) !== snapshot.value);
+const slugify = (s = '') => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-').replace(/^-|-$/g, '');
+
+watch(() => form.value?.title, (t) => {
+  if (form.value && !form.value.id && !slugTouched.value) form.value.slug = slugify(t);
 });
 
-const fetchPages = async () => {
+async function load() {
+  loading.value = true;
   try {
-    const res = await api.get('/admin/resources/pages');
-    pages.value = res.data?.data?.data || [];
+    pages.value = (await api.get('/admin/resources/pages', { params: { per_page: -1 } })).data.data || [];
   } catch (err) {
-    console.error('Failed to load pages', err);
+    toast.error(err.response?.data?.message || 'পেজ লোড হয়নি');
+  } finally {
+    loading.value = false;
   }
-};
+}
 
-const openCreateModal = () => {
-  editingId.value = null;
-  form.value = {
-    title: '',
-    template: 'default',
-    content: '',
-    seo_title: '',
-    seo_description: '',
-    is_active: true,
-  };
-  isModalOpen.value = true;
-};
+function start(data) {
+  form.value = data;
+  snapshot.value = serialize(data);
+  errors.value = {};
+  slugTouched.value = !!data.id;
+  savedActive.value = !!data.is_active;
+}
 
-const openEditModal = (page) => {
-  editingId.value = page.id;
-  form.value = { ...page };
-  isModalOpen.value = true;
-};
+function openNew() {
+  start({ title: '', slug: '', is_active: true, seo_title: '', seo_description: '', template: 'default', blocks: [] });
+}
 
-const savePage = async () => {
+async function openEdit(p) {
   try {
-    if (editingId.value) {
-      await api.put(`/admin/resources/pages/${editingId.value}`, form.value);
-      toast.success('Page updated successfully');
-    } else {
-      await api.post('/admin/resources/pages', form.value);
-      toast.success('Page created successfully');
-    }
-    isModalOpen.value = false;
-    fetchPages();
+    const full = (await api.get(`/admin/resources/pages/${p.id}`)).data.data;
+    start({ id: full.id, title: full.title, slug: full.slug, is_active: !!full.is_active, seo_title: full.seo_title || '', seo_description: full.seo_description || '', template: full.template || 'default', blocks: full.blocks || [] });
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Failed to save page');
+    toast.error(err.response?.data?.message || 'পেজ খোলা যায়নি');
   }
-};
+}
 
-const deletePage = async (id) => {
-  if (!confirm('Are you sure you want to delete this page?')) return;
+async function save() {
+  const f = form.value;
+  errors.value = {};
+  if (!f.title.trim()) errors.value.title = 'পেজের নাম দিন।';
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.slug || '')) errors.value.slug = 'লিংক দিন — শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা আর -';
+  if (Object.keys(errors.value).length) return toast.error('কিছু তথ্য ঠিক করতে হবে');
+
+  saving.value = true;
   try {
-    await api.delete(`/admin/resources/pages/${id}`);
-    toast.success('Page deleted');
-    fetchPages();
+    const payload = { title: f.title, slug: f.slug, is_active: f.is_active, seo_title: f.seo_title || null, seo_description: f.seo_description || null, template: f.template, blocks: f.blocks };
+    const res = f.id ? await api.put(`/admin/resources/pages/${f.id}`, payload) : await api.post('/admin/resources/pages', payload);
+    const saved = res.data.data;
+    f.id = saved.id;
+    f.blocks = saved.blocks || [];
+    snapshot.value = serialize(f);
+    savedActive.value = !!saved.is_active;
+    toast.success(saved.is_active ? 'পেজ সেভ হয়েছে — সাইটে দেখা যাচ্ছে' : 'পেজ সেভ হয়েছে (ড্রাফট)');
+    load();
   } catch (err) {
-    toast.error('Failed to delete page');
+    const e = err.response?.data?.errors || {};
+    if (e.slug) errors.value.slug = 'এই লিংকে আগে থেকেই একটা পেজ আছে, অন্য লিংক দিন।';
+    toast.error(Object.keys(e).length ? 'কিছু তথ্য ঠিক করতে হবে' : (err.response?.data?.message || 'সেভ করা যায়নি'));
+  } finally {
+    saving.value = false;
   }
-};
+}
 
-onMounted(() => {
-  fetchPages();
-});
+async function remove(p) {
+  if (!confirm(`“${p.title}” পেজটি মুছে ফেলবেন? এর লিংক আর কাজ করবে না।`)) return;
+  try {
+    await api.delete(`/admin/resources/pages/${p.id}`);
+    toast.success('পেজ মুছে ফেলা হয়েছে');
+    load();
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'মুছে ফেলা যায়নি');
+  }
+}
 
-// Open from links like ?search=... or ?new=1 (sidebar, Ctrl+K, dashboard)
-useAdminDeepLink({ onNew: openCreateModal });
+onMounted(load);
+useAdminDeepLink({ onNew: openNew });
 </script>

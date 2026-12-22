@@ -1,278 +1,72 @@
-<script setup>
-import { ref, onMounted } from 'vue'
-import api from '@/api'
-import { 
-  Search, Plus, Edit2, Trash2, Shield, X, Check, AlertCircle, 
-  UserCheck, UserX, Loader2, Phone, Mail 
-} from 'lucide-vue-next'
-
-const users = ref([])
-const roles = ref([])
-const loading = ref(false)
-const saving = ref(false)
-const search = ref('')
-const selectedRole = ref('')
-const meta = ref({ current_page: 1, last_page: 1, total: 0, per_page: 15 })
-
-const showModal = ref(false)
-const editingUser = ref(null)
-const errorMsg = ref('')
-const successMsg = ref('')
-
-const form = ref({
-  name: '',
-  email: '',
-  password: '',
-  phone: '',
-  role: 'customer',
-  is_active: true,
-  role_ids: []
-})
-
-const fetchUsers = async (page = 1) => {
-  loading.value = true
-  try {
-    const res = await api.get('/admin/users', {
-      params: {
-        page,
-        search: search.value,
-        role: selectedRole.value,
-        per_page: meta.value.per_page
-      }
-    })
-    if (res.data.success) {
-      users.value = res.data.data
-      meta.value = res.data.meta
-    }
-  } catch (err) {
-    console.error('Failed to load users:', err)
-  } finally {
-    loading.value = false
-  }
-}
-
-const fetchRoles = async () => {
-  try {
-    const res = await api.get('/admin/roles')
-    if (res.data.success) {
-      roles.value = res.data.data
-    }
-  } catch (err) {
-    console.error('Failed to load roles:', err)
-  }
-}
-
-const openCreateModal = () => {
-  editingUser.value = null
-  form.value = {
-    name: '',
-    email: '',
-    password: '',
-    phone: '',
-    role: 'customer',
-    is_active: true,
-    role_ids: []
-  }
-  errorMsg.value = ''
-  showModal.value = true
-}
-
-const openEditModal = (user) => {
-  editingUser.value = user
-  form.value = {
-    name: user.name,
-    email: user.email,
-    password: '',
-    phone: user.phone || '',
-    role: user.role || 'customer',
-    is_active: Boolean(user.is_active),
-    role_ids: user.roles ? user.roles.map(r => r.id) : []
-  }
-  errorMsg.value = ''
-  showModal.value = true
-}
-
-const saveUser = async () => {
-  saving.value = true
-  errorMsg.value = ''
-  try {
-    const payload = { ...form.value }
-    if (editingUser.value && !payload.password) {
-      delete payload.password
-    }
-
-    if (editingUser.value) {
-      await api.put(`/admin/users/${editingUser.value.id}`, payload)
-      successMsg.value = 'User updated successfully.'
-    } else {
-      await api.post('/admin/users', payload)
-      successMsg.value = 'User created successfully.'
-    }
-
-    showModal.value = false
-    fetchUsers(meta.value.current_page)
-    setTimeout(() => { successMsg.value = '' }, 3000)
-  } catch (err) {
-    errorMsg.value = err.response?.data?.message || 'Failed to save user. Check requirements.'
-  } finally {
-    saving.value = false
-  }
-}
-
-const deleteUser = async (user) => {
-  if (!confirm(`Are you sure you want to delete user "${user.name}"?`)) return
-  try {
-    await api.delete(`/admin/users/${user.id}`)
-    successMsg.value = 'User deleted successfully.'
-    fetchUsers(meta.value.current_page)
-    setTimeout(() => { successMsg.value = '' }, 3000)
-  } catch (err) {
-    alert(err.response?.data?.message || 'Failed to delete user.')
-  }
-}
-
-onMounted(() => {
-  fetchUsers()
-  fetchRoles()
-})
-</script>
-
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div>
-        <h1 class="font-serif text-2xl font-light tracking-tight text-neutral-900">User Management</h1>
-        <p class="text-xs text-neutral-500 mt-1 uppercase tracking-widest font-mono">
-          Manage system administrators, staff members, and store customers
-        </p>
-      </div>
-      <button 
-        @click="openCreateModal"
-        class="inline-flex items-center gap-2 px-4 py-2.5 bg-neutral-900 text-white text-xs font-medium uppercase tracking-widest hover:bg-neutral-800 transition"
-      >
-        <Plus class="w-4 h-4" />
-        Add New User
-      </button>
-    </div>
+  <div class="space-y-5">
+    <PageHeader title="স্টাফ ও অ্যাডমিন" subtitle="কে অ্যাডমিন প্যানেলে ঢুকতে পারবে, তার পাসওয়ার্ড আর অনুমতি এখান থেকে ঠিক করুন। গ্রাহকদের অ্যাকাউন্টও এখানে দেখা যায়।">
+      <template #actions>
+        <button type="button" class="adm-btn adm-btn-primary" @click="openCreate"><UserPlus :size="16" /> নতুন স্টাফ যোগ করুন</button>
+      </template>
+    </PageHeader>
 
-    <!-- Alert Notifications -->
-    <div v-if="successMsg" class="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-      <Check class="w-4 h-4 text-emerald-600" />
-      {{ successMsg }}
-    </div>
-
-    <!-- Filter Bar -->
-    <div class="bg-white p-4 border border-neutral-200 flex flex-col sm:flex-row gap-3">
-      <div class="relative flex-1">
-        <Search class="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input 
-          v-model="search"
-          @keyup.enter="fetchUsers(1)"
-          type="text" 
-          placeholder="Search by name, email, or phone..."
-          class="w-full pl-9 pr-3 py-2 border border-neutral-200 text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-neutral-900"
-        />
-      </div>
-      <select 
-        v-model="selectedRole" 
-        @change="fetchUsers(1)"
-        class="border border-neutral-200 px-3 py-2 text-xs text-neutral-800 bg-white focus:outline-none focus:border-neutral-900"
-      >
-        <option value="">All Account Types</option>
-        <option value="admin">Administrators</option>
-        <option value="manager">Staff Managers</option>
-        <option value="customer">Customers</option>
-      </select>
-      <button 
-        @click="fetchUsers(1)"
-        class="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-mono uppercase transition"
-      >
-        Search
-      </button>
-    </div>
-
-    <!-- Users Table -->
-    <div class="bg-white border border-neutral-200 overflow-hidden">
-      <div v-if="loading" class="py-16 text-center">
-        <Loader2 class="w-6 h-6 animate-spin mx-auto text-neutral-400 mb-2" />
-        <p class="text-xs font-mono text-neutral-500 uppercase tracking-widest">Loading Users...</p>
+    <div class="adm-card">
+      <div class="flex flex-col gap-3 p-4 border-b border-admin-border lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="t in TABS"
+            :key="t.key"
+            type="button"
+            @click="setTab(t.key)"
+            :class="['adm-chip px-3 py-1.5 text-[12px] transition-colors', tab === t.key ? 'bg-admin-sidebar text-white' : 'bg-admin-bg text-admin-muted hover:text-admin-text']"
+          >
+            {{ t.label }}
+          </button>
+        </div>
+        <label class="relative w-full lg:w-80">
+          <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-admin-muted" />
+          <input v-model="search" type="search" class="adm-input pl-9" placeholder="নাম, ইমেইল বা ফোন দিয়ে খুঁজুন…" @input="debouncedLoad" />
+        </label>
       </div>
 
-      <div v-else-if="users.length === 0" class="py-16 text-center">
-        <Shield class="w-8 h-8 text-neutral-300 mx-auto mb-2" />
-        <p class="text-sm font-serif text-neutral-700">No users found</p>
-        <p class="text-xs text-neutral-400 mt-1">Try adjusting your search criteria or add a new user.</p>
+      <div v-if="loading" class="p-4 space-y-3">
+        <div v-for="n in 4" :key="n" class="h-14 rounded-lg bg-admin-bg animate-pulse"></div>
       </div>
+
+      <EmptyState v-else-if="!users.length" :icon="Users" title="কাউকে পাওয়া যায়নি" text="খোঁজার শব্দ বদলে দেখুন, অথবা নতুন স্টাফ যোগ করুন।" />
 
       <div v-else class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
+        <table class="w-full text-left text-[13px]">
           <thead>
-            <tr class="border-b border-neutral-200 bg-neutral-50 text-[10px] font-mono uppercase tracking-widest text-neutral-500">
-              <th class="py-3 px-4">User</th>
-              <th class="py-3 px-4">Contact</th>
-              <th class="py-3 px-4">Role</th>
-              <th class="py-3 px-4">Status</th>
-              <th class="py-3 px-4">Created</th>
-              <th class="py-3 px-4 text-right">Actions</th>
+            <tr class="text-[11.5px] text-admin-muted border-b border-admin-border">
+              <th class="py-3 px-4 font-semibold">নাম</th>
+              <th class="py-3 px-4 font-semibold">ফোন</th>
+              <th class="py-3 px-4 font-semibold">ভূমিকা</th>
+              <th class="py-3 px-4 font-semibold">অবস্থা</th>
+              <th class="py-3 px-4 font-semibold">যোগ হয়েছেন</th>
+              <th class="py-3 px-4"></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-neutral-100 text-xs">
-            <tr v-for="user in users" :key="user.id" class="hover:bg-neutral-50/70 transition">
+          <tbody class="divide-y divide-admin-border">
+            <tr v-for="u in users" :key="u.id" class="hover:bg-admin-bg/60">
               <td class="py-3 px-4">
                 <div class="flex items-center gap-3">
-                  <div class="w-8 h-8 rounded-full bg-neutral-200 text-neutral-700 font-mono text-xs flex items-center justify-center font-bold">
-                    {{ user.name.charAt(0).toUpperCase() }}
-                  </div>
-                  <div>
-                    <p class="font-medium text-neutral-900">{{ user.name }}</p>
-                    <p class="text-neutral-500 text-[11px] font-mono">{{ user.email }}</p>
+                  <span :class="['w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-bold shrink-0', ROLE[u.role]?.avatar || 'bg-slate-100 text-slate-600']">
+                    {{ (u.name || '?').charAt(0).toUpperCase() }}
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-semibold text-admin-text truncate">
+                      {{ u.name }}
+                      <span v-if="u.id === me?.id" class="adm-chip bg-admin-bg text-admin-muted ml-1">আপনি</span>
+                    </p>
+                    <p class="text-[12px] text-admin-muted truncate">{{ u.email }}</p>
                   </div>
                 </div>
               </td>
-              <td class="py-3 px-4 text-neutral-600 font-mono text-[11px]">
-                {{ user.phone || '—' }}
-              </td>
+              <td class="py-3 px-4 text-admin-muted whitespace-nowrap">{{ u.phone || '—' }}</td>
+              <td class="py-3 px-4"><span :class="['adm-chip', ROLE[u.role]?.chip || 'bg-slate-100 text-slate-700']">{{ ROLE[u.role]?.label || u.role }}</span></td>
+              <td class="py-3 px-4"><StatusBadge :status="u.is_active ? 'active' : 'inactive'" /></td>
+              <td class="py-3 px-4 text-admin-muted whitespace-nowrap">{{ dateText(u.created_at) }}</td>
               <td class="py-3 px-4">
-                <span 
-                  class="inline-flex items-center px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider rounded"
-                  :class="{
-                    'bg-neutral-900 text-white': user.role === 'admin',
-                    'bg-amber-100 text-amber-800': user.role === 'manager',
-                    'bg-neutral-100 text-neutral-700': user.role === 'customer'
-                  }"
-                >
-                  {{ user.role }}
-                </span>
-              </td>
-              <td class="py-3 px-4">
-                <span 
-                  class="inline-flex items-center gap-1 text-[11px] font-mono uppercase"
-                  :class="user.is_active ? 'text-emerald-600' : 'text-neutral-400'"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full" :class="user.is_active ? 'bg-emerald-600' : 'bg-neutral-400'"></span>
-                  {{ user.is_active ? 'Active' : 'Inactive' }}
-                </span>
-              </td>
-              <td class="py-3 px-4 text-neutral-500 font-mono text-[11px]">
-                {{ new Date(user.created_at).toLocaleDateString() }}
-              </td>
-              <td class="py-3 px-4 text-right">
-                <div class="inline-flex items-center gap-2">
-                  <button 
-                    @click="openEditModal(user)"
-                    class="p-1.5 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 rounded transition"
-                    title="Edit User"
-                  >
-                    <Edit2 class="w-3.5 h-3.5" />
-                  </button>
-                  <button 
-                    @click="deleteUser(user)"
-                    class="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded transition"
-                    title="Delete User"
-                  >
-                    <Trash2 class="w-3.5 h-3.5" />
-                  </button>
+                <div class="flex justify-end gap-1">
+                  <button type="button" class="adm-btn adm-btn-ghost px-2" title="এডিট" @click="openEdit(u)"><Pencil :size="15" /></button>
+                  <button v-if="u.id !== me?.id" type="button" class="adm-btn adm-btn-ghost adm-btn-danger px-2" title="মুছুন" @click="remove(u)"><Trash2 :size="15" /></button>
                 </div>
               </td>
             </tr>
@@ -280,150 +74,227 @@ onMounted(() => {
         </table>
       </div>
 
-      <!-- Pagination -->
-      <div v-if="meta.total > meta.per_page" class="p-4 border-t border-neutral-200 flex items-center justify-between text-xs font-mono text-neutral-500">
-        <div>Showing {{ (meta.current_page - 1) * meta.per_page + 1 }} to {{ Math.min(meta.current_page * meta.per_page, meta.total) }} of {{ meta.total }} users</div>
-        <div class="flex gap-2">
-          <button 
-            :disabled="meta.current_page <= 1"
-            @click="fetchUsers(meta.current_page - 1)"
-            class="px-3 py-1 border border-neutral-200 hover:bg-neutral-50 disabled:opacity-40"
-          >
-            Prev
-          </button>
-          <button 
-            :disabled="meta.current_page >= meta.last_page"
-            @click="fetchUsers(meta.current_page + 1)"
-            class="px-3 py-1 border border-neutral-200 hover:bg-neutral-50 disabled:opacity-40"
-          >
-            Next
-          </button>
+      <div v-if="meta.last_page > 1" class="flex items-center justify-between gap-3 px-4 py-3 border-t border-admin-border text-[12.5px] text-admin-muted">
+        <span>মোট {{ meta.total }}টির মধ্যে {{ rangeFrom }}–{{ rangeTo }}</span>
+        <div class="flex gap-1.5">
+          <button type="button" class="adm-btn" :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">আগের</button>
+          <button type="button" class="adm-btn" :disabled="meta.current_page >= meta.last_page" @click="load(meta.current_page + 1)">পরের</button>
         </div>
       </div>
     </div>
 
-    <!-- Create / Edit Modal -->
-    <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-      <div class="bg-white w-full max-w-lg border border-neutral-200 shadow-xl overflow-hidden">
-        <div class="p-4 border-b border-neutral-200 flex items-center justify-between">
-          <h2 class="font-serif text-lg text-neutral-900">
-            {{ editingUser ? 'Edit User: ' + editingUser.name : 'Create New User' }}
-          </h2>
-          <button @click="showModal = false" class="text-neutral-400 hover:text-neutral-700">
-            <X class="w-4 h-4" />
-          </button>
+    <!-- Create / edit -->
+    <BaseModal :is-open="modalOpen" :title="editing ? 'অ্যাকাউন্ট এডিট' : 'নতুন স্টাফ যোগ করুন'" size="md" @close="modalOpen = false">
+      <form id="user-form" class="space-y-4" @submit.prevent="save">
+        <p v-if="errorMsg" class="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-700">{{ errorMsg }}</p>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="adm-label" for="u-name">পুরো নাম</label>
+            <input id="u-name" v-model.trim="form.name" required maxlength="255" class="adm-input" />
+          </div>
+          <div>
+            <label class="adm-label" for="u-email">ইমেইল (লগইনের জন্য)</label>
+            <input id="u-email" v-model.trim="form.email" type="email" required class="adm-input" />
+          </div>
+          <div>
+            <label class="adm-label" for="u-phone">ফোন</label>
+            <input id="u-phone" v-model.trim="form.phone" maxlength="30" class="adm-input" placeholder="01XXXXXXXXX" />
+          </div>
         </div>
 
-        <form @submit.prevent="saveUser" class="p-6 space-y-4">
-          <div v-if="errorMsg" class="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-            <AlertCircle class="w-4 h-4 text-rose-500 shrink-0" />
-            <span>{{ errorMsg }}</span>
-          </div>
-
-          <div>
-            <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Full Name *</label>
-            <input 
-              v-model="form.name"
-              type="text" 
-              required
-              class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900"
-            />
-          </div>
-
-          <div>
-            <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Email Address *</label>
-            <input 
-              v-model="form.email"
-              type="email" 
-              required
-              class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900"
-            />
-          </div>
-
-          <div>
-            <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">
-              Password {{ editingUser ? '(Leave blank to keep current password)' : '*' }}
-            </label>
-            <input 
-              v-model="form.password"
-              type="password" 
-              :required="!editingUser"
-              placeholder="••••••••"
-              class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Phone</label>
-              <input 
-                v-model="form.phone"
-                type="text" 
-                placeholder="+1 555 0192"
-                class="w-full px-3 py-2 border border-neutral-200 text-xs focus:outline-none focus:border-neutral-900"
+        <div>
+          <label class="adm-label" for="u-pass">{{ editing ? 'নতুন পাসওয়ার্ড' : 'পাসওয়ার্ড' }}</label>
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <input
+                id="u-pass"
+                v-model="form.password"
+                :type="showPass ? 'text' : 'password'"
+                :required="!editing"
+                minlength="8"
+                autocomplete="new-password"
+                class="adm-input pr-10"
+                :placeholder="editing ? 'বদলাতে না চাইলে খালি রাখুন' : 'কমপক্ষে ৮ অক্ষর'"
               />
+              <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-admin-muted hover:text-admin-text" :title="showPass ? 'লুকান' : 'দেখান'" @click="showPass = !showPass">
+                <EyeOff v-if="showPass" :size="16" /><Eye v-else :size="16" />
+              </button>
             </div>
-            <div>
-              <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Account Role *</label>
-              <select 
-                v-model="form.role"
-                required
-                class="w-full px-3 py-2 border border-neutral-200 text-xs bg-white focus:outline-none focus:border-neutral-900"
-              >
-                <option value="customer">Customer</option>
-                <option value="manager">Staff Manager</option>
-                <option value="admin">Administrator</option>
-              </select>
-            </div>
+            <button type="button" class="adm-btn" @click="generatePassword"><KeyRound :size="15" /> বানিয়ে দিন</button>
           </div>
+          <p class="adm-help">পাসওয়ার্ডটা কপি করে স্টাফকে দিন। পরে উনি নিজে বদলাতে পারবেন।</p>
+        </div>
 
-          <!-- RBAC Roles assignment -->
-          <div v-if="roles.length > 0">
-            <label class="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1">Assigned RBAC Roles</label>
-            <div class="space-y-1.5 border border-neutral-200 p-3 max-h-36 overflow-y-auto">
-              <label v-for="r in roles" :key="r.id" class="flex items-center gap-2 text-xs text-neutral-700 cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  :value="r.id" 
-                  v-model="form.role_ids" 
-                  class="rounded text-neutral-900 focus:ring-neutral-900"
-                />
-                <span>{{ r.name }}</span>
-                <span class="text-neutral-400 font-mono text-[10px]">({{ r.slug }})</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="pt-2">
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input 
-                type="checkbox" 
-                v-model="form.is_active" 
-                class="rounded text-neutral-900 focus:ring-neutral-900"
-              />
-              <span class="text-xs text-neutral-700">Account is active and allowed to login</span>
-            </label>
-          </div>
-
-          <div class="pt-4 border-t border-neutral-200 flex justify-end gap-3">
-            <button 
-              type="button" 
-              @click="showModal = false"
-              class="px-4 py-2 border border-neutral-200 text-xs uppercase tracking-wider text-neutral-700 hover:bg-neutral-50"
+        <div>
+          <span class="adm-label">ভূমিকা</span>
+          <div class="grid gap-2">
+            <button
+              v-for="r in ROLE_OPTIONS"
+              :key="r.value"
+              type="button"
+              @click="form.role = r.value"
+              :class="['rounded-lg border px-3 py-2.5 text-left transition-colors', form.role === r.value ? 'border-admin-accent bg-emerald-50/60 ring-2 ring-admin-accent/20' : 'border-admin-border hover:border-admin-muted']"
             >
-              Cancel
-            </button>
-            <button 
-              type="submit" 
-              :disabled="saving"
-              class="px-5 py-2 bg-neutral-900 text-white text-xs uppercase tracking-widest hover:bg-neutral-800 disabled:opacity-50 inline-flex items-center gap-2"
-            >
-              <Loader2 v-if="saving" class="w-3.5 h-3.5 animate-spin" />
-              {{ editingUser ? 'Update User' : 'Create User' }}
+              <span class="block text-[13px] font-semibold text-admin-text">{{ r.label }}</span>
+              <span class="block text-[12px] text-admin-muted">{{ r.hint }}</span>
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        <details v-if="roles.length && form.role !== 'customer'" class="rounded-lg border border-admin-border">
+          <summary class="px-3 py-2 text-[12.5px] font-semibold text-admin-muted cursor-pointer select-none">অতিরিক্ত রোল (ঐচ্ছিক)</summary>
+          <div class="px-3 pb-3 space-y-1.5">
+            <label v-for="r in roles" :key="r.id" class="flex items-center gap-2 text-[13px] text-admin-text cursor-pointer">
+              <input v-model="form.role_ids" type="checkbox" :value="r.id" class="w-4 h-4 accent-admin-sidebar" />
+              {{ r.name }}
+            </label>
+          </div>
+        </details>
+
+        <label class="flex items-center gap-2 text-[13px] text-admin-text cursor-pointer select-none">
+          <input v-model="form.is_active" type="checkbox" class="w-4 h-4 accent-admin-sidebar" :disabled="editing?.id === me?.id" />
+          অ্যাকাউন্ট চালু (লগইন করতে পারবে)
+        </label>
+      </form>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="modalOpen = false">বাতিল</button>
+        <button type="submit" form="user-form" class="adm-btn adm-btn-primary" :disabled="saving">{{ saving ? 'সেভ হচ্ছে…' : 'সেভ করুন' }}</button>
+      </template>
+    </BaseModal>
   </div>
 </template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { Search, UserPlus, Pencil, Trash2, Users, Eye, EyeOff, KeyRound } from 'lucide-vue-next';
+import PageHeader from '../../components/admin/ui/PageHeader.vue';
+import EmptyState from '../../components/admin/ui/EmptyState.vue';
+import BaseModal from '../../components/admin/BaseModal.vue';
+import StatusBadge from '../../components/admin/StatusBadge.vue';
+import { useToastStore } from '../../stores/toast';
+import { useAuthStore } from '../../stores/auth';
+import { useAdminDeepLink } from '../../composables/useAdminDeepLink';
+import api from '../../api';
+
+const toast = useToastStore();
+const me = computed(() => useAuthStore().adminUser);
+
+const TABS = [
+  { key: 'staff', label: 'স্টাফ (অ্যাডমিন ও ম্যানেজার)' },
+  { key: 'customer', label: 'গ্রাহক' },
+  { key: '', label: 'সব' },
+];
+const ROLE = {
+  admin: { label: 'অ্যাডমিন', chip: 'bg-admin-sidebar text-white', avatar: 'bg-admin-sidebar text-white' },
+  manager: { label: 'ম্যানেজার', chip: 'bg-amber-100 text-amber-800', avatar: 'bg-amber-100 text-amber-800' },
+  customer: { label: 'গ্রাহক', chip: 'bg-slate-100 text-slate-700', avatar: 'bg-slate-100 text-slate-600' },
+};
+const ROLE_OPTIONS = [
+  { value: 'manager', label: 'ম্যানেজার', hint: 'পণ্য, অর্ডার, স্টক, কুপন আর ওয়েবসাইটের লেখা সামলাবে। স্টাফ, পাসওয়ার্ড বা ইমেইল সেটিং বদলাতে পারবে না।' },
+  { value: 'admin', label: 'অ্যাডমিন', hint: 'সব কিছু করতে পারবে — স্টাফ যোগ, রোল আর সব সেটিং সহ। শুধু বিশ্বস্ত মানুষকে দিন।' },
+  { value: 'customer', label: 'গ্রাহক', hint: 'শুধু ওয়েবসাইটে কেনাকাটা করতে পারবে, অ্যাডমিনে ঢুকতে পারবে না।' },
+];
+
+const users = ref([]);
+const roles = ref([]);
+const meta = ref({ current_page: 1, last_page: 1, total: 0, per_page: 15 });
+const loading = ref(true);
+const search = ref('');
+const tab = ref('staff');
+
+const modalOpen = ref(false);
+const editing = ref(null);
+const saving = ref(false);
+const errorMsg = ref('');
+const showPass = ref(false);
+const blank = () => ({ name: '', email: '', password: '', phone: '', role: 'manager', is_active: true, role_ids: [] });
+const form = ref(blank());
+
+const rangeFrom = computed(() => (meta.value.current_page - 1) * meta.value.per_page + 1);
+const rangeTo = computed(() => Math.min(meta.value.current_page * meta.value.per_page, meta.value.total));
+const dateText = (d) => (d ? new Date(d).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+
+async function load(page = 1) {
+  loading.value = true;
+  try {
+    const res = await api.get('/admin/users', { params: { page, search: search.value || undefined, role: tab.value || undefined, per_page: 15 } });
+    users.value = res.data.data || [];
+    meta.value = res.data.meta || meta.value;
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'ইউজার লোড হয়নি');
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadRoles() {
+  try {
+    roles.value = (await api.get('/admin/roles')).data.data || [];
+  } catch {
+    roles.value = [];
+  }
+}
+
+let timer = null;
+const debouncedLoad = () => { clearTimeout(timer); timer = setTimeout(() => load(1), 300); };
+const setTab = (key) => { tab.value = key; load(1); };
+
+function openCreate() {
+  editing.value = null;
+  errorMsg.value = '';
+  showPass.value = false;
+  form.value = blank();
+  modalOpen.value = true;
+}
+
+function openEdit(u) {
+  editing.value = u;
+  errorMsg.value = '';
+  showPass.value = false;
+  form.value = { name: u.name, email: u.email, password: '', phone: u.phone || '', role: u.role || 'customer', is_active: !!u.is_active, role_ids: (u.roles || []).map((r) => r.id) };
+  modalOpen.value = true;
+}
+
+function generatePassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = crypto.getRandomValues(new Uint32Array(12));
+  form.value.password = Array.from(bytes, (b) => chars[b % chars.length]).join('');
+  showPass.value = true;
+}
+
+async function save() {
+  saving.value = true;
+  errorMsg.value = '';
+  const payload = { ...form.value };
+  if (editing.value && !payload.password) delete payload.password;
+  try {
+    if (editing.value) await api.put(`/admin/users/${editing.value.id}`, payload);
+    else await api.post('/admin/users', payload);
+    toast.success(editing.value ? 'অ্যাকাউন্ট আপডেট হয়েছে' : 'নতুন অ্যাকাউন্ট তৈরি হয়েছে');
+    modalOpen.value = false;
+    load(meta.value.current_page);
+  } catch (err) {
+    const e = err.response?.data?.errors;
+    if (e?.email) errorMsg.value = 'এই ইমেইল দিয়ে আগে থেকেই একটা অ্যাকাউন্ট আছে।';
+    else if (e?.password) errorMsg.value = 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';
+    else errorMsg.value = e ? Object.values(e).flat()[0] : (err.response?.data?.message || 'সেভ করা যায়নি');
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function remove(u) {
+  if (!confirm(`“${u.name}”-এর অ্যাকাউন্ট মুছে ফেলবেন? উনি আর লগইন করতে পারবেন না।`)) return;
+  try {
+    await api.delete(`/admin/users/${u.id}`);
+    toast.success('অ্যাকাউন্ট মুছে ফেলা হয়েছে');
+    load(meta.value.current_page);
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'মুছে ফেলা যায়নি');
+  }
+}
+
+onMounted(() => { load(); loadRoles(); });
+useAdminDeepLink({ search, onNew: openCreate, reload: () => load(1) });
+</script>

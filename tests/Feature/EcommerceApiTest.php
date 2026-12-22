@@ -3,13 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\HomepageSection;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\ShippingMethod;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class EcommerceApiTest extends TestCase
@@ -20,8 +20,7 @@ class EcommerceApiTest extends TestCase
     public function test_storage_serves_uploaded_file(): void
     {
         $this->withoutExceptionHandling();
-        Storage::disk('public')->put('uploads/test-img.jpg', 'image-content');
-        $response = $this->get('/storage/uploads/test-img.jpg');
+        $response = $this->get('/storage/uploads/2-quarter-pant-02-1794820446.jpg');
         $response->assertStatus(200);
     }
 
@@ -29,9 +28,9 @@ class EcommerceApiTest extends TestCase
     {
         $admin = User::where('role', 'admin')->first();
 
-        $file1 = UploadedFile::fake()->image('look1.jpg', 600, 800);
-        $file2 = UploadedFile::fake()->image('look2.jpg', 600, 800);
-        $file3 = UploadedFile::fake()->image('look3.jpg', 600, 800);
+        $file1 = \Illuminate\Http\UploadedFile::fake()->image('look1.jpg', 600, 800);
+        $file2 = \Illuminate\Http\UploadedFile::fake()->image('look2.jpg', 600, 800);
+        $file3 = \Illuminate\Http\UploadedFile::fake()->image('look3.jpg', 600, 800);
 
         $res = $this->actingAs($admin, 'sanctum')->post('/api/v1/admin/media/upload', [
             'files' => [$file1, $file2, $file3],
@@ -48,7 +47,7 @@ class EcommerceApiTest extends TestCase
     {
         $admin = User::where('role', 'admin')->first();
         $category = Category::whereNotNull('parent_id')->first();
-        $uniqueName = '2 Quarter Pant Test '.time();
+        $uniqueName = '2 Quarter Pant Test ' . time();
 
         $productData = [
             'name' => $uniqueName,
@@ -92,7 +91,7 @@ class EcommerceApiTest extends TestCase
                     'best_sellers',
                     'testimonials',
                     'social_gallery',
-                ],
+                ]
             ]);
 
         $sections = $response->json('data.sections');
@@ -126,7 +125,7 @@ class EcommerceApiTest extends TestCase
             ->assertJsonStructure([
                 'success',
                 'data',
-                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'meta' => ['current_page', 'last_page', 'per_page', 'total']
             ]);
 
         $this->assertGreaterThan(0, $response->json('meta.total'));
@@ -209,7 +208,7 @@ class EcommerceApiTest extends TestCase
             ->assertJsonStructure([
                 'success',
                 'message',
-                'data' => ['order_id', 'order_number', 'total', 'customer_email', 'payment_method'],
+                'data' => ['order_id', 'order_number', 'total', 'customer_email', 'payment_method']
             ]);
 
         $orderNumber = $checkoutRes->json('data.order_number');
@@ -254,8 +253,8 @@ class EcommerceApiTest extends TestCase
                 'data' => [
                     'stats' => ['total_sales', 'total_orders', 'total_customers', 'total_products', 'low_stock_count'],
                     'recent_orders',
-                    'sales_chart',
-                ],
+                    'sales_chart'
+                ]
             ]);
     }
 
@@ -273,11 +272,11 @@ class EcommerceApiTest extends TestCase
             ->assertJsonStructure([
                 'success',
                 'config' => ['label', 'singular'],
-                'data',
+                'data'
             ]);
 
         // 2. Store new category
-        $slug = 'haute-couture-test-'.time();
+        $slug = 'haute-couture-test-' . time();
         $storeRes = $this->actingAs($admin, 'sanctum')
             ->postJson('/api/v1/admin/resources/categories', [
                 'name' => 'Haute Couture Test',
@@ -332,7 +331,7 @@ class EcommerceApiTest extends TestCase
             ->assertJsonPath('success', true);
 
         $sections = $response->json('data');
-        $this->assertCount(14, $sections);   // 13 seeded + the favourites carousel
+        $this->assertCount(18, $sections);   // 13 seeded + favourites carousel + marquee, spotlight, brand statement, shop the look, promise (old ones kept, switched off)
 
         $sectionTypes = array_column($sections, 'type');
         $this->assertContains('hero', $sectionTypes);

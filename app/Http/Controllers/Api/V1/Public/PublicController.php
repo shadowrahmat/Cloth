@@ -22,74 +22,104 @@ class PublicController extends Controller
 {
     public function homepage(): JsonResponse
     {
-        $sections = HomepageSection::where('is_active', true)
-            ->orderBy('display_order')
-            ->get()
-            ->each(function (HomepageSection $section) {
-                if ($section->type === 'category_showcase') {
-                    $section->setAttribute('showcase', $this->categoryShowcase((array) $section->content));
-                }
-                if ($section->type === 'favourites_carousel') {
-                    $section->setAttribute('carousel', $this->favouritesCarousel((array) $section->content));
-                }
-            });
-
-        // Admin-chosen numbers / categories for the automatic sections (Admin → হোমপেজ বিল্ডার)
-        $settings = fn (string $type) => (array) ($sections->firstWhere('type', $type)?->content ?? []);
-        $limit = fn (string $type) => max(4, min(12, (int) ($settings($type)['limit'] ?? 8)));
-
-        $newArrivals = Product::with(['category', 'variants'])
-            ->where('status', 'published')
-            ->latest()->orderByDesc('id')
-            ->take($limit('new_arrivals'))
-            ->get();
-
-        $bestSellers = Product::with(['category', 'variants'])
-            ->where('status', 'published')
-            ->where(function($q) {
-                $q->where('is_bestseller', true)
-                  ->orWhere('stock', '>', 0);
-            })
-            ->orderByDesc('is_bestseller')
-            ->take($limit('best_sellers'))
-            ->get();
-
-        // Category grid: the categories picked in the builder (in that order), else the first 4 main categories
-        $gridSlugs = array_values(array_filter((array) ($settings('category_grid')['categories'] ?? []), 'is_string'));
-        $featuredCategories = $gridSlugs
-            ? Category::with('children')->where('is_active', true)->whereIn('slug', $gridSlugs)->get()
-                ->sortBy(fn ($c) => array_search($c->slug, $gridSlugs, true))->values()
-            : Category::with('children')
-                ->whereNull('parent_id')
-                ->where('is_active', true)
-                ->orderBy('display_order')
-                ->take(4)
-                ->get();
-
-        // Testimonials
-        $testimonials = Testimonial::where('is_active', true)
-            ->where('is_featured', true)
-            ->orderBy('display_order')
-            ->take(6)
-            ->get();
-
-        // Instagram Gallery
-        $socialGallery = SocialGalleryItem::where('is_active', true)
-            ->orderBy('display_order')
-            ->take(6)
-            ->get();
-
         return response()->json([
             'success' => true,
-            'data' => [
+            'data' => $this->homepagePayload(),
+        ]);
+    }
+
+    /** Cached homepage payload shared by the API and the initial Blade embed on `/`. */
+    public function homepagePayload(): array
+    {
+        $build = function (): array {
+            // Admin preview frame: unpublished drafts, schedules ignored. Visitors: published + within schedule.
+            $preview = \App\Support\Preview::active();
+            $sections = HomepageSection::orderBy('display_order')
+                ->get()
+                ->map(fn (HomepageSection $s) => $preview ? $s->withDraftApplied() : $s)
+                ->filter(fn (HomepageSection $s) => $preview ? $s->is_active : $s->isLive())
+                ->values()
+                ->each(function (HomepageSection $section) use ($preview) {
+                    // hero slides can have their own on/off dates
+                    if ($section->type === 'hero' && ! $preview && is_array($section->content['slides'] ?? null)) {
+                        $content = $section->content;
+                        $live = array_values(array_filter($content['slides'], fn ($sl) => \App\Support\Schedule::isLive($sl['starts_at'] ?? null, $sl['ends_at'] ?? null)));
+                        // every slide is outside its dates: hide the hero rather than fall back to the standard slides
+                        $section->setAttribute('hidden_by_schedule', $content['slides'] && ! $live);
+                        $content['slides'] = $live;
+                        $section->content = $content;
+                    }
+                    $section->makeHidden('draft');
+                    if ($section->type === 'category_showcase') {
+                        $section->setAttribute('showcase', $this->categoryShowcase((array) $section->content));
+                    }
+                    if ($section->type === 'favourites_carousel') {
+                        $section->setAttribute('carousel', $this->favouritesCarousel((array) $section->content));
+                    }
+                })
+                ->reject(fn (HomepageSection $s) => (bool) $s->getAttribute('hidden_by_schedule'))
+                ->values();
+
+            // Admin-chosen numbers / categories for the automatic sections (Admin → হোমপেজ বিল্ডার)
+            $settings = fn (string $type) => (array) ($sections->firstWhere('type', $type)?->content ?? []);
+            $limit = fn (string $type) => max(4, min(12, (int) ($settings($type)['limit'] ?? 8)));
+
+            $newArrivals = Product::with(['category', 'variants'])
+                ->where('status', 'published')
+                ->latest()->orderByDesc('id')
+                ->take($limit('new_arrivals'))
+                ->get();
+
+            $bestSellers = Product::with(['category', 'variants'])
+                ->where('status', 'published')
+                ->where(function ($q) {
+                    $q->where('is_bestseller', true)
+                      ->orWhere('stock', '>', 0);
+                })
+                ->orderByDesc('is_bestseller')
+                ->take($limit('best_sellers'))
+                ->get();
+
+            // Category grid: the categories picked in the builder (in that order), else the first 4 main categories
+            $gridSlugs = array_values(array_filter((array) ($settings('category_grid')['categories'] ?? []), 'is_string'));
+            $featuredCategories = $gridSlugs
+                ? Category::with('children')->where('is_active', true)->whereIn('slug', $gridSlugs)->get()
+                    ->sortBy(fn ($c) => array_search($c->slug, $gridSlugs, true))->values()
+                : Category::with('children')
+                    ->whereNull('parent_id')
+                    ->where('is_active', true)
+                    ->orderBy('display_order')
+                    ->take(4)
+                    ->get();
+
+            // Testimonials
+            $testimonials = Testimonial::where('is_active', true)
+                ->where('is_featured', true)
+                ->orderBy('display_order')
+                ->take(6)
+                ->get();
+
+            // Instagram Gallery
+            $socialGallery = SocialGalleryItem::where('is_active', true)
+                ->orderBy('display_order')
+                ->take(6)
+                ->get();
+
+            return [
                 'sections' => $sections,
                 'featured_categories' => $featuredCategories,
                 'new_arrivals' => $newArrivals,
                 'best_sellers' => $bestSellers,
                 'testimonials' => $testimonials,
                 'social_gallery' => $socialGallery,
-            ],
-        ]);
+                // real-product data for the current homepage design
+                'home' => app(\App\Support\HomepageData::class)->build($sections),
+            ];
+        };
+
+        return \App\Support\PublicCache::shouldUse()
+            ? \Illuminate\Support\Facades\Cache::remember(\App\Support\PublicCache::HOMEPAGE_KEY, now()->addMinutes(5), $build)
+            : $build();
     }
 
     /**
@@ -186,12 +216,15 @@ class PublicController extends Controller
 
     public function categories(): JsonResponse
     {
-        // Categories with their subcategories tree
-        $categories = Category::with(['children' => fn($q) => $q->where('is_active', true)->orderBy('display_order')])
+        $load = fn () => Category::with(['children' => fn ($q) => $q->where('is_active', true)->orderBy('display_order')])
             ->whereNull('parent_id')
             ->where('is_active', true)
             ->orderBy('display_order')
             ->get();
+
+        $categories = \App\Support\PublicCache::shouldUse()
+            ? \Illuminate\Support\Facades\Cache::remember(\App\Support\PublicCache::CATEGORIES_KEY, now()->addMinutes(10), $load)
+            : $load();
 
         return response()->json([
             'success' => true,
@@ -270,11 +303,8 @@ class PublicController extends Controller
         }
 
         if ($search = trim((string) $request->input('search'))) {
-            $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
-            $query->where(fn ($q) => $q
-                ->where('name', 'like', $like)
-                ->orWhere('short_description', 'like', $like)
-                ->orWhere('sku', 'like', $like));
+            // no ranking here: these queries are also grouped for the filter counts
+            \App\Support\ProductSearch::apply($query, $search, rank: false);
         }
 
         return $query;
@@ -350,9 +380,16 @@ class PublicController extends Controller
     public function products(Request $request): JsonResponse
     {
         $query = $this->applyProductFilters(Product::with(['category', 'brand', 'variants']), $request);
-        // Sorting
-        $sort = $request->input('sort', 'newest');
+        // Sorting (a search with no sort chosen = best match first)
+        $search = trim((string) $request->input('search'));
+        $sort = $request->input('sort', $search !== '' ? 'relevance' : 'newest');
         switch ($sort) {
+            case 'relevance':
+                if ($rank = \App\Support\ProductSearch::rankOrder($search)) {
+                    $query->orderByRaw($rank[0], $rank[1]);
+                }
+                $query->latest();
+                break;
             case 'price_asc':
                 $query->orderByRaw(self::EFFECTIVE_PRICE.' asc');
                 break;
@@ -433,23 +470,51 @@ class PublicController extends Controller
 
     public function search(Request $request): JsonResponse
     {
-        $q = trim($request->input('q', ''));
-        if (strlen($q) < 2) {
-            return response()->json(['success' => true, 'data' => []]);
+        $q = mb_substr(trim((string) $request->input('q', '')), 0, 80);
+        if (mb_strlen($q) < 2) {
+            return response()->json(['success' => true, 'data' => [], 'total' => 0, 'categories' => [], 'suggestions' => []]);
         }
 
-        $products = Product::where('status', 'published')
-            ->where(function ($query) use ($q) {
-                $query->where('name', 'like', "%{$q}%")
-                      ->orWhere('sku', 'like', "%{$q}%")
-                      ->orWhere('short_description', 'like', "%{$q}%");
-            })
-            ->take(8)
-            ->get(['id', 'name', 'slug', 'sku', 'price', 'sale_price', 'featured_image', 'category_id']);
+        $card = app(\App\Support\HomepageData::class);
+        $base = fn (bool $any = false) => \App\Support\ProductSearch::apply(
+            Product::with(['category:id,name,slug', 'variants' => fn ($v) => $v->where('is_active', true)])->where('status', 'published'),
+            $q,
+            rank: false,
+            anyWord: $any,
+        );
+
+        $total = $base()->count();
+        // several words and nothing has all of them: show products with any of the words
+        $relaxed = false;
+        if ($total === 0 && count(\App\Support\ProductSearch::terms($q)) > 1 && ($anyTotal = $base(true)->count()) > 0) {
+            $relaxed = true;
+            $total = $anyTotal;
+        }
+
+        $order = \App\Support\ProductSearch::rankOrder($q);
+        $products = $base($relaxed)->when($order, fn ($x) => $x->orderByRaw($order[0], $order[1]))->latest()->take(8)->get();
+
+        // categories whose name matches a word, so the shopper can jump straight there
+        $terms = collect(\App\Support\ProductSearch::terms($q))->flatten()->filter(fn ($t) => mb_strlen($t) >= 2);
+        $categories = Category::where('is_active', true)
+            ->where(fn ($w) => $terms->each(fn ($t) => $w->orWhere('name', 'like', "%{$t}%")->orWhere('slug', 'like', "%{$t}%")))
+            ->take(4)->get(['name', 'slug']);
+
+        // nothing found: offer best sellers instead of an empty box
+        $suggestions = $total === 0
+            ? Product::with(['category:id,name,slug', 'variants'])->where('status', 'published')
+                ->orderByDesc('is_bestseller')->latest()->take(4)->get()->map(fn ($p) => $card->card($p))
+            : [];
 
         return response()->json([
             'success' => true,
-            'data' => $products,
+            'data' => $products->map(fn ($p) => $card->card($p))->values(),
+            'total' => $total,
+            'relaxed' => $relaxed,
+            'terms' => $terms->values(), // for highlighting matches
+
+            'categories' => $categories,
+            'suggestions' => $suggestions,
         ]);
     }
 
@@ -572,7 +637,7 @@ class PublicController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data' => \App\Support\SiteConfig::get(),
+            'data' => \App\Support\SiteConfig::forVisitor(),
         ]);
     }
 

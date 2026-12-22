@@ -1,218 +1,225 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header with Filters & Export -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E7EBE8]">
-      <div>
-        <h2 class="text-xl font-bold tracking-tight text-[#171C1A]">Sales & Financial Reports</h2>
-        <p class="text-xs text-[#69736E] mt-0.5">Transactional breakdowns, discount analytics, and net revenue summaries.</p>
-      </div>
+  <div class="space-y-5">
+    <PageHeader title="বিক্রয় রিপোর্ট" subtitle="বাতিল আর ফেরত অর্ডার বাদ দিয়ে আসল বিক্রি। “আদায় হয়েছে” মানে টাকা হাতে এসেছে; বাকিটা কুরিয়ার এখনো তুলবে।">
+      <template #actions>
+        <button type="button" class="adm-btn" :disabled="!data" @click="exportCsv"><Download :size="16" /> CSV ডাউনলোড</button>
+      </template>
+    </PageHeader>
 
-      <div class="flex items-center gap-3">
-        <!-- Date Preset Dropdown -->
-        <select
-          v-model="datePreset"
-          @change="handlePresetChange"
-          class="text-xs bg-white border border-[#E7EBE8] rounded-md px-3 py-2 text-[#171C1A] focus:outline-none focus:ring-1 focus:ring-[#16A36A]"
-        >
-          <option value="last_7">Last 7 Days</option>
-          <option value="last_30">Last 30 Days</option>
-          <option value="this_month">This Month</option>
-          <option value="all_time">All Time</option>
-        </select>
-
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-wrap gap-1.5">
         <button
+          v-for="p in PRESETS"
+          :key="p.key"
           type="button"
-          @click="exportCsv"
-          class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#14382A] text-white text-xs font-semibold rounded-md hover:bg-[#16A36A] transition-colors shadow-xs"
+          @click="applyPreset(p.key)"
+          :class="['adm-chip px-3 py-1.5 text-[12px] transition-colors', preset === p.key ? 'bg-admin-sidebar text-white' : 'bg-white ring-1 ring-inset ring-admin-border text-admin-muted hover:text-admin-text']"
         >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span>Export CSV</span>
+          {{ p.label }}
         </button>
       </div>
-    </div>
-
-    <!-- Core Financial Metrics Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <MetricCard
-        title="Gross Sales"
-        :value="formatCurrency(metrics.gross_sales)"
-        subtext="Total transaction volume"
-      >
-        <template #icon>💰</template>
-      </MetricCard>
-
-      <MetricCard
-        title="Net Sales (Paid)"
-        :value="formatCurrency(metrics.net_sales)"
-        subtext="Realized revenue"
-      >
-        <template #icon>💵</template>
-      </MetricCard>
-
-      <MetricCard
-        title="Total Discounts"
-        :value="formatCurrency(metrics.total_discounts)"
-        subtext="Coupons and promotions"
-        trend="down"
-      >
-        <template #icon>🎟️</template>
-      </MetricCard>
-
-      <MetricCard
-        title="Average Order Value"
-        :value="formatCurrency(metrics.average_order_value)"
-        subtext="AOV across paid orders"
-      >
-        <template #icon>📊</template>
-      </MetricCard>
-    </div>
-
-    <!-- Secondary Metrics Strip -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-      <div class="bg-white p-4 rounded-lg border border-[#E7EBE8]">
-        <span class="text-[11px] uppercase tracking-wider text-[#69736E] font-medium block">Total Orders</span>
-        <span class="text-xl font-bold text-[#171C1A] mt-1 block">{{ metrics.total_orders || 0 }}</span>
-      </div>
-
-      <div class="bg-white p-4 rounded-lg border border-[#E7EBE8]">
-        <span class="text-[11px] uppercase tracking-wider text-[#69736E] font-medium block">Units Sold</span>
-        <span class="text-xl font-bold text-[#171C1A] mt-1 block">{{ metrics.total_units_sold || 0 }}</span>
-      </div>
-
-      <div class="bg-white p-4 rounded-lg border border-[#E7EBE8]">
-        <span class="text-[11px] uppercase tracking-wider text-[#69736E] font-medium block">Shipping Revenue</span>
-        <span class="text-xl font-bold text-[#171C1A] mt-1 block">{{ formatCurrency(metrics.shipping_revenue) }}</span>
-      </div>
-
-      <div class="bg-white p-4 rounded-lg border border-[#E7EBE8]">
-        <span class="text-[11px] uppercase tracking-wider text-[#69736E] font-medium block">Refunded Amount</span>
-        <span class="text-xl font-bold text-rose-600 mt-1 block">{{ formatCurrency(metrics.refunded_amount) }}</span>
+      <div class="flex items-center gap-2 text-[13px]">
+        <input v-model="start" type="date" class="adm-input w-auto" :max="end" @change="preset = 'custom'; load()" />
+        <span class="text-admin-muted">থেকে</span>
+        <input v-model="end" type="date" class="adm-input w-auto" :min="start" :max="today" @change="preset = 'custom'; load()" />
       </div>
     </div>
 
-    <!-- Breakdown Tables: Payment Methods & Order Lifecycle -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <!-- Payment Methods Distribution -->
-      <div class="bg-white rounded-lg border border-[#E7EBE8] p-5 shadow-xs">
-        <h3 class="text-sm font-semibold text-[#171C1A] mb-4 pb-2 border-b border-[#E7EBE8] flex items-center justify-between">
-          <span>Payment Gateway Breakdown</span>
-          <span class="text-[11px] font-mono text-[#69736E]">bKash • Nagad • Card • COD</span>
-        </h3>
+    <div v-if="loading && !data" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div v-for="n in 8" :key="n" class="h-24 rounded-2xl bg-white border border-admin-border animate-pulse"></div>
+    </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead>
-              <tr class="text-[#69736E] border-b border-[#E7EBE8]">
-                <th class="pb-2 font-medium">Gateway / Method</th>
-                <th class="pb-2 font-medium text-center">Orders</th>
-                <th class="pb-2 font-medium text-right">Volume</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[#E7EBE8]">
-              <tr v-for="pm in paymentMethods" :key="pm.payment_method" class="hover:bg-[#F7F8FA]">
-                <td class="py-2.5 font-medium text-[#171C1A] uppercase">{{ pm.payment_method }}</td>
-                <td class="py-2.5 text-center text-[#69736E]">{{ pm.count }}</td>
-                <td class="py-2.5 text-right font-semibold text-[#14382A]">{{ formatCurrency(pm.total) }}</td>
-              </tr>
-              <tr v-if="!paymentMethods.length">
-                <td colspan="3" class="py-6 text-center text-slate-400">No payment data recorded in this timeframe.</td>
-              </tr>
-            </tbody>
-          </table>
+    <template v-else-if="data">
+      <div :class="['grid gap-3 sm:grid-cols-2 xl:grid-cols-4 transition-opacity', loading ? 'opacity-60' : '']">
+        <div v-for="k in kpis" :key="k.label" class="adm-card px-4 py-3.5">
+          <p class="flex items-center gap-1.5 text-[12px] text-admin-muted"><component :is="k.icon" :size="14" /> {{ k.label }}</p>
+          <p :class="['mt-1 text-xl font-bold tabular-nums', k.tone || 'text-admin-text']">{{ k.value }}</p>
+          <p v-if="k.sub" class="text-[11.5px] text-admin-muted mt-0.5">{{ k.sub }}</p>
         </div>
       </div>
 
-      <!-- Order Status Distribution -->
-      <div class="bg-white rounded-lg border border-[#E7EBE8] p-5 shadow-xs">
-        <h3 class="text-sm font-semibold text-[#171C1A] mb-4 pb-2 border-b border-[#E7EBE8] flex items-center justify-between">
-          <span>Fulfillment Status Distribution</span>
-          <span class="text-[11px] font-mono text-[#69736E]">Lifecycle Pipeline</span>
-        </h3>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead>
-              <tr class="text-[#69736E] border-b border-[#E7EBE8]">
-                <th class="pb-2 font-medium">Order Status</th>
-                <th class="pb-2 font-medium text-right">Order Count</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[#E7EBE8]">
-              <tr v-for="os in orderStatuses" :key="os.order_status" class="hover:bg-[#F7F8FA]">
-                <td class="py-2.5">
-                  <StatusBadge :status="os.order_status" />
-                </td>
-                <td class="py-2.5 text-right font-bold text-[#171C1A]">{{ os.count }}</td>
-              </tr>
-              <tr v-if="!orderStatuses.length">
-                <td colspan="2" class="py-6 text-center text-slate-400">No order status records found.</td>
-              </tr>
-            </tbody>
-          </table>
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <div>
+            <p class="adm-card-title">প্রতিদিনের বিক্রি</p>
+            <p class="adm-card-sub">বাতিল বাদে অর্ডারের মোট টাকা</p>
+          </div>
+        </div>
+        <div class="adm-card-body h-72">
+          <Line v-if="hasSales" :data="chartData" :options="chartOptions" />
+          <EmptyState v-else :icon="BarChart3" title="এই সময়ে কোনো বিক্রি নেই" text="অন্য তারিখ বেছে দেখুন।" />
         </div>
       </div>
-    </div>
+
+      <div class="grid gap-5 lg:grid-cols-2">
+        <div class="adm-card">
+          <div class="adm-card-head"><p class="adm-card-title">সবচেয়ে বেশি বিক্রি হওয়া পণ্য</p></div>
+          <ul v-if="data.top_products?.length" class="divide-y divide-admin-border">
+            <li v-for="(p, i) in data.top_products" :key="p.product_id ?? i" class="flex items-center gap-3 px-5 py-2.5 text-[13px]">
+              <span class="w-6 text-admin-muted tabular-nums">{{ i + 1 }}</span>
+              <span class="flex-1 min-w-0 truncate font-medium text-admin-text">{{ p.name }}</span>
+              <span class="text-admin-muted tabular-nums whitespace-nowrap">{{ Number(p.units_sold) }}টি</span>
+              <span class="w-24 text-right font-semibold tabular-nums">৳{{ money(p.revenue) }}</span>
+            </li>
+          </ul>
+          <EmptyState v-else :icon="Shirt" title="এই সময়ে কোনো পণ্য বিক্রি হয়নি" />
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><p class="adm-card-title">ক্যাটাগরি অনুযায়ী বিক্রি</p></div>
+          <ul v-if="data.top_categories?.length" class="px-5 py-3 space-y-3">
+            <li v-for="c in data.top_categories" :key="c.name" class="text-[13px]">
+              <div class="flex justify-between gap-3 mb-1">
+                <span class="font-medium text-admin-text">{{ c.name }}</span>
+                <span class="tabular-nums text-admin-muted">{{ Number(c.units_sold) }}টি · <span class="font-semibold text-admin-text">৳{{ money(c.revenue) }}</span></span>
+              </div>
+              <div class="h-2 rounded-full bg-admin-bg overflow-hidden">
+                <div class="h-full rounded-full bg-admin-accent" :style="{ width: barWidth(c.revenue, data.top_categories) }"></div>
+              </div>
+            </li>
+          </ul>
+          <EmptyState v-else :icon="FolderTree" title="এখনো কোনো ক্যাটাগরির বিক্রি নেই" />
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><p class="adm-card-title">পেমেন্টের মাধ্যম</p></div>
+          <ul v-if="data.payment_methods?.length" class="divide-y divide-admin-border">
+            <li v-for="m in data.payment_methods" :key="m.payment_method" class="flex items-center justify-between px-5 py-2.5 text-[13px]">
+              <span class="font-medium text-admin-text">{{ PAYMENT[m.payment_method] || m.payment_method }}</span>
+              <span class="tabular-nums text-admin-muted">{{ m.count }}টি অর্ডার · <span class="font-semibold text-admin-text">৳{{ money(m.total) }}</span></span>
+            </li>
+          </ul>
+          <EmptyState v-else :icon="Wallet" title="এই সময়ে কোনো পেমেন্ট নেই" />
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><p class="adm-card-title">অর্ডারের অবস্থা</p></div>
+          <ul v-if="data.order_statuses?.length" class="divide-y divide-admin-border">
+            <li v-for="s in data.order_statuses" :key="s.order_status" class="flex items-center justify-between px-5 py-2.5 text-[13px]">
+              <StatusBadge :status="s.order_status" />
+              <span class="tabular-nums text-admin-muted">{{ s.count }}টি · ৳{{ money(s.total) }}</span>
+            </li>
+          </ul>
+          <EmptyState v-else :icon="ShoppingBag" title="এই সময়ে কোনো অর্ডার নেই" />
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
-import MetricCard from '../../components/admin/MetricCard.vue';
+import { ref, computed, onMounted } from 'vue';
+import { Line } from 'vue-chartjs';
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler } from 'chart.js';
+import { Download, BarChart3, Shirt, FolderTree, Wallet, ShoppingBag, Banknote, HandCoins, Clock, Receipt, Package, XCircle, Tag, Truck } from 'lucide-vue-next';
+import PageHeader from '../../components/admin/ui/PageHeader.vue';
+import EmptyState from '../../components/admin/ui/EmptyState.vue';
 import StatusBadge from '../../components/admin/StatusBadge.vue';
+import { adminLang } from '../../admin-i18n/state';
+import { useToastStore } from '../../stores/toast';
 import api from '../../api';
 
-const datePreset = ref('last_30');
-const metrics = ref({});
-const paymentMethods = ref([]);
-const orderStatuses = ref([]);
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 
-const formatCurrency = (val) => {
-  return `$${Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
+const toast = useToastStore();
+const PRESETS = [
+  { key: '7', label: 'গত ৭ দিন' },
+  { key: '30', label: 'গত ৩০ দিন' },
+  { key: '90', label: 'গত ৯০ দিন' },
+  { key: 'month', label: 'এই মাস' },
+  { key: 'last_month', label: 'গত মাস' },
+];
+const PAYMENT = { cod: 'ক্যাশ অন ডেলিভারি', bkash: 'বিকাশ', nagad: 'নগদ', sslcommerz: 'কার্ড (SSLCommerz)', stripe: 'কার্ড' };
 
-const fetchReports = async () => {
-  try {
-    const res = await api.get('/admin/reports');
-    if (res.data?.data) {
-      metrics.value = res.data.data.metrics || {};
-      paymentMethods.value = res.data.data.payment_methods || [];
-      orderStatuses.value = res.data.data.order_statuses || [];
-    }
-  } catch (err) {
-    console.error('Failed to load reports', err);
+const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const today = iso(new Date());
+const preset = ref('30');
+const start = ref('');
+const end = ref(today);
+const data = ref(null);
+const loading = ref(false);
+
+const money = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+
+function applyPreset(key) {
+  preset.value = key;
+  const now = new Date();
+  if (key === 'month') {
+    start.value = iso(new Date(now.getFullYear(), now.getMonth(), 1));
+    end.value = today;
+  } else if (key === 'last_month') {
+    start.value = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    end.value = iso(new Date(now.getFullYear(), now.getMonth(), 0));
+  } else {
+    const d = new Date();
+    d.setDate(d.getDate() - (Number(key) - 1));
+    start.value = iso(d);
+    end.value = today;
   }
-};
+  load();
+}
 
-const handlePresetChange = () => {
-  fetchReports();
-};
+async function load() {
+  loading.value = true;
+  try {
+    data.value = (await api.get('/admin/reports', { params: { start_date: start.value, end_date: end.value } })).data.data;
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'রিপোর্ট লোড হয়নি');
+  } finally {
+    loading.value = false;
+  }
+}
 
-const exportCsv = () => {
-  const rows = [
-    ['Metric', 'Value'],
-    ['Gross Sales', metrics.value.gross_sales],
-    ['Net Sales (Paid)', metrics.value.net_sales],
-    ['Total Discounts', metrics.value.total_discounts],
-    ['Average Order Value', metrics.value.average_order_value],
-    ['Total Orders', metrics.value.total_orders],
-    ['Units Sold', metrics.value.total_units_sold],
-    ['Shipping Revenue', metrics.value.shipping_revenue],
-    ['Refunded Amount', metrics.value.refunded_amount],
+const kpis = computed(() => {
+  const m = data.value?.metrics || {};
+  return [
+    { label: 'মোট বিক্রি', value: `৳${money(m.gross_sales)}`, sub: 'বাতিল ও ফেরত বাদে', icon: Banknote, tone: 'text-admin-sidebar' },
+    { label: 'আদায় হয়েছে', value: `৳${money(m.net_sales)}`, sub: 'টাকা হাতে এসেছে', icon: HandCoins, tone: 'text-emerald-700' },
+    { label: 'আদায় বাকি', value: `৳${money(m.pending_collection)}`, sub: 'কুরিয়ার এখনো তুলবে', icon: Clock, tone: Number(m.pending_collection) > 0 ? 'text-amber-700' : '' },
+    { label: 'অর্ডার', value: m.total_orders ?? 0, sub: `গড় অর্ডার ৳${money(m.average_order_value)}`, icon: Receipt },
+    { label: 'বিক্রি হওয়া পিস', value: m.total_units_sold ?? 0, icon: Package },
+    { label: 'বাতিল / ফেরত', value: m.cancelled_orders ?? 0, sub: `৳${money(m.refunded_amount)}`, icon: XCircle, tone: m.cancelled_orders ? 'text-rose-700' : '' },
+    { label: 'কুপনে ছাড়', value: `৳${money(m.total_discounts)}`, icon: Tag },
+    { label: 'ডেলিভারি চার্জ', value: `৳${money(m.shipping_revenue)}`, icon: Truck },
   ];
+});
 
-  const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(e => e.join(',')).join('\n');
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', `sales-report-${Date.now()}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+const hasSales = computed(() => (data.value?.timeline || []).some((d) => d.sales > 0));
+const chartData = computed(() => ({
+  labels: (data.value?.timeline || []).map((d) => new Date(d.day).toLocaleDateString(adminLang.value === 'en' ? 'en-GB' : 'bn-BD', { day: 'numeric', month: 'short' })),
+  datasets: [{
+    data: (data.value?.timeline || []).map((d) => d.sales),
+    borderColor: '#16A36A',
+    backgroundColor: 'rgba(22, 163, 106, 0.10)',
+    pointBackgroundColor: '#14382A',
+    pointRadius: 3,
+    fill: true,
+    tension: 0.3,
+  }],
+}));
+const chartOptions = computed(() => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ৳${money(c.parsed.y)}` } } },
+  scales: {
+    x: { grid: { display: false }, ticks: { color: '#69736E', maxTicksLimit: 10 } },
+    y: { beginAtZero: true, grid: { color: '#EEF1EF' }, ticks: { color: '#69736E', callback: (v) => `৳${money(v)}` } },
+  },
+}));
+
+const barWidth = (value, list) => {
+  const max = Math.max(...list.map((x) => Number(x.revenue) || 0), 1);
+  return `${Math.max(4, (Number(value) / max) * 100)}%`;
 };
 
-onMounted(() => {
-  fetchReports();
-});
+function exportCsv() {
+  const rows = [['date', 'orders', 'sales_bdt'], ...data.value.timeline.map((d) => [d.day, d.orders, d.sales])];
+  const csv = rows.map((r) => r.join(',')).join('\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `sales-${start.value}-to-${end.value}.csv` });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+onMounted(() => applyPreset('30'));
 </script>

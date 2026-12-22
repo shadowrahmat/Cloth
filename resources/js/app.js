@@ -5,7 +5,6 @@ import { createPinia } from 'pinia';
 import router from './router';
 import App from './App.vue';
 import reveal from './directives/reveal';
-import can from './directives/can';
 
 const app = createApp(App);
 const pinia = createPinia();
@@ -13,6 +12,10 @@ const pinia = createPinia();
 app.use(pinia);
 app.use(router);
 app.directive('reveal', reveal);
-app.directive('can', can);
 
-app.mount('#app');
+router.isReady().then(() => {
+    app.mount('#app');
+    if (typeof window.__dismissPreloader === 'function') {
+        window.__dismissPreloader();
+    }
+});

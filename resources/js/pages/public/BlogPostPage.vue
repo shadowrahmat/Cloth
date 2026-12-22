@@ -17,10 +17,8 @@
       <img :src="post.featured_image" :alt="post.title" class="w-full max-h-[560px] object-cover border border-[#D8CCBC]/30" />
     </div>
 
-    <!-- Body: stored as plain text from the admin editor, rendered with preserved line breaks -->
-    <div class="max-w-2xl mx-auto px-4 sm:px-6 text-[15px] text-[#111111]/85 font-light leading-8 whitespace-pre-line">
-      {{ post.content }}
-    </div>
+    <!-- Body: blocks from the admin block editor -->
+    <ContentBlocks :blocks="post.blocks || []" class="max-w-2xl mx-auto px-4 sm:px-6" />
 
     <!-- Related -->
     <section v-if="related.length" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-20 pt-12 border-t border-[#D8CCBC]/40">
@@ -65,6 +63,7 @@ import { useRoute } from 'vue-router';
 import api from '../../api';
 import LoadingState from '../../components/common/LoadingState.vue';
 import EmptyState from '../../components/common/EmptyState.vue';
+import ContentBlocks from '../../components/content/ContentBlocks.vue';
 
 const route = useRoute();
 const post = ref(null);

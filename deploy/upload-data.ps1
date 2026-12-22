@@ -13,7 +13,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Server,
     [string]$User = 'root',
-    [string]$LocalDb = 'cloth',
+    [string]$LocalDb = 'drawer_cloth',
     [int]$Port = 3306,
     [string]$MysqlBin = 'D:\xampp\mysql\bin'
 )

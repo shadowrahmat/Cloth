@@ -1,26 +1,37 @@
 <template>
-  <div class="space-y-4">
+  <div :class="['space-y-4 transition-[margin] duration-300', previewOpen && 'xl:mr-[min(860px,56vw)]']">
     <!-- Title + actions (sticky so Save is always reachable) -->
     <div class="sticky top-16 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-[#F5F7F6]/95 backdrop-blur flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ECEFED]">
       <div>
         <h2 class="text-lg font-bold text-[#171C1A]">সাইট কাস্টমাইজ</h2>
-        <p class="text-[12.5px] text-[#69736E]">লোগো, হেডার মেনু, ঘোষণা বার, ফুটার, যোগাযোগ ও SEO — এখানে বদলালেই পুরো ওয়েবসাইটে বদলে যাবে।</p>
+        <p class="text-[12.5px] text-[#69736E]">লোগো, হেডার মেনু, ঘোষণা বার, ফুটার, যোগাযোগ ও SEO — ড্রাফটে সেভ করে প্রিভিউ দেখুন, “প্রকাশ করুন” চাপলে সাইটে যাবে।</p>
       </div>
-      <div class="flex items-center gap-2">
-        <span v-if="dirty" class="hidden sm:inline-flex items-center gap-1.5 text-[12px] text-amber-700"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>সংরক্ষণ করা হয়নি</span>
-        <a href="/" target="_blank" rel="noopener" class="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg text-[13px] text-[#4B5450] hover:bg-white"><ExternalLink class="w-4 h-4" /> সাইট দেখুন</a>
-        <button v-can="'update_cms'" type="button" @click="resetAll" class="h-9 px-3 rounded-lg text-[13px] text-[#4B5450] hover:bg-white">ডিফল্টে ফেরান</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <span v-if="dirty" class="hidden sm:inline-flex items-center gap-1.5 text-[12px] text-amber-700"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>সেভ করা হয়নি</span>
+        <button type="button" @click="historyOpen = true" class="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg text-[13px] text-[#4B5450] hover:bg-white"><History class="w-4 h-4" /> ভার্সন</button>
+        <button type="button" @click="openPreview" class="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg text-[13px] text-[#4B5450] hover:bg-white"><Eye class="w-4 h-4" /> লাইভ প্রিভিউ</button>
+        <button type="button" @click="resetAll" class="h-9 px-3 rounded-lg text-[13px] text-[#4B5450] hover:bg-white">ডিফল্টে ফেরান</button>
+        <button type="button" @click="save('draft')" :disabled="saving || !dirty" class="h-9 px-3.5 inline-flex items-center gap-2 rounded-lg border border-[#D5DCD8] bg-white text-[13px] font-semibold text-[#171C1A] hover:border-[#14382A] disabled:opacity-40">
+          <Save class="w-4 h-4" /> ড্রাফটে সেভ
+        </button>
         <button
           type="button"
-          v-can="'update_cms'" @click="save"
-          :disabled="saving || !dirty"
+          @click="save('publish')"
+          :disabled="saving || (!dirty && !hasDraft)"
           class="h-9 px-4 inline-flex items-center gap-2 rounded-lg bg-[#14382A] hover:bg-[#16A36A] text-white text-[13px] font-semibold disabled:opacity-40 transition-colors"
         >
           <span v-if="saving" class="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-          <Save v-else class="w-4 h-4" />
-          সংরক্ষণ করুন
+          <Send v-else class="w-4 h-4" />
+          প্রকাশ করুন
         </button>
       </div>
+    </div>
+
+    <div v-if="hasDraft && !dirty" class="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-[13px]">
+      <span class="w-2.5 h-2.5 rounded-full bg-amber-500" aria-hidden="true"></span>
+      <p class="flex-1 min-w-[200px]"><strong>অপ্রকাশিত ড্রাফট আছে</strong> — নিচে যা দেখছেন তা এখনো সাইটে যায়নি।</p>
+      <button type="button" @click="openPreview" class="h-8 px-3 rounded-lg bg-white border border-amber-200 font-medium hover:border-amber-400">প্রিভিউ</button>
+      <button type="button" @click="discardDraft" class="h-8 px-3 rounded-lg text-amber-800 hover:bg-amber-100">ড্রাফট বাতিল</button>
     </div>
 
     <div v-if="errorList.length" class="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-[13px] text-rose-700">
@@ -80,6 +91,13 @@
               <Field label="ফেভিকন (ব্রাউজার ট্যাবের ছোট আইকন)"><MediaPicker v-model="cfg.branding.favicon" /></Field>
               <div class="w-10 h-10 rounded-lg border border-[#ECEFED] bg-white flex items-center justify-center p-1.5"><img v-if="cfg.branding.favicon" :src="cfg.branding.favicon" class="max-w-full max-h-full" alt="" /></div>
             </div>
+            <div class="pt-4 mt-4 border-t border-[#F0F2F1] flex items-center justify-between gap-4">
+              <div>
+                <p class="text-[13px] font-medium text-[#171C1A]">লোগো প্রি-লোডার</p>
+                <p class="text-[12px] text-[#69736E]">পেজ রিলোড হলে প্রথমে ব্র্যান্ডের লোগো অ্যানিমেশন দেখিয়ে তারপর ওয়েবসাইট ওপেন হবে।</p>
+              </div>
+              <Toggle v-model="cfg.branding.preloader_enabled" label="চালু" />
+            </div>
           </Card>
         </template>
 
@@ -107,6 +125,9 @@
                 <Field label="ব্যাকগ্রাউন্ড রং"><ColorInput v-model="cfg.announcement.bg_color" /></Field>
                 <Field label="লেখার রং"><ColorInput v-model="cfg.announcement.text_color" /></Field>
               </div>
+              <div class="mt-4">
+                <ScheduleFields v-model:start="cfg.announcement.starts_at" v-model:end="cfg.announcement.ends_at" label="কখন দেখাবে (যেমন ঈদ অফার)" />
+              </div>
             </div>
           </Card>
         </template>
@@ -122,10 +143,11 @@
             </div>
           </Card>
 
-          <Card title="মেনু" hint="উপর-নিচ তীর দিয়ে ক্রম বদলান। কোনো আইটেমে সাব-মেনু চালু করলে হোভার করলে বড় মেগা মেনু খুলবে।">
+          <Card title="মেনু" hint="⋮⋮ ধরে টেনে বা তীর দিয়ে ক্রম বদলান। কোনো আইটেমে সাব-মেনু চালু করলে হোভার করলে বড় মেগা মেনু খুলবে।">
             <TransitionGroup name="list" tag="div" class="space-y-3">
-              <div v-for="(item, i) in cfg.header.menu" :key="item._k || (item._k = uid())" class="rounded-xl border border-[#ECEFED] bg-[#FAFBFA]">
+              <div v-for="(item, i) in cfg.header.menu" :key="item._k || (item._k = uid())" v-bind="menuDrag.item(i)" :class="['rounded-xl border border-[#ECEFED] bg-[#FAFBFA] transition-opacity', menuDrag.classes(i)]">
                 <div class="flex items-center gap-2 p-3">
+                  <span data-drag-handle class="hidden sm:flex text-[#9AA39F] cursor-grab active:cursor-grabbing" title="টেনে ক্রম বদলান"><GripVertical class="w-4 h-4" /></span>
                   <div class="flex flex-col">
                     <button type="button" :disabled="i === 0" @click="moveIn(cfg.header.menu, i, -1)" class="p-0.5 text-[#9AA39F] hover:text-[#171C1A] disabled:opacity-30"><ChevronUp class="w-4 h-4" /></button>
                     <button type="button" :disabled="i === cfg.header.menu.length - 1" @click="moveIn(cfg.header.menu, i, 1)" class="p-0.5 text-[#9AA39F] hover:text-[#171C1A] disabled:opacity-30"><ChevronDown class="w-4 h-4" /></button>
@@ -328,6 +350,20 @@
               <p class="text-[13px] text-[#4d5156] line-clamp-2">{{ cfg.seo.description }}</p>
             </div>
           </Card>
+
+          <Card title="ট্র্যাকিং ও মার্কেটিং পিক্সেল" hint="ফেসবুক অ্যাড ও ভিজিটর অ্যানালিটিক্স ট্র্যাক করতে শুধু ID বসান — কোড লেখার দরকার নেই।">
+            <div class="grid sm:grid-cols-3 gap-4">
+              <Field label="Meta (Facebook) Pixel ID">
+                <input v-model.trim="cfg.seo.meta_pixel_id" :class="input" class="font-mono" placeholder="123456789012345" />
+              </Field>
+              <Field label="Google Analytics (GA4) ID">
+                <input v-model.trim="cfg.seo.ga4_id" :class="input" class="font-mono" placeholder="G-XXXXXXXXXX" />
+              </Field>
+              <Field label="Google Tag Manager ID">
+                <input v-model.trim="cfg.seo.gtm_id" :class="input" class="font-mono" placeholder="GTM-XXXXXXX" />
+              </Field>
+            </div>
+          </Card>
         </template>
 
         <!-- SIZE CHARTS -->
@@ -343,6 +379,9 @@
     <datalist id="site-link-suggestions">
       <option v-for="s in suggestions" :key="s.url" :value="s.url">{{ s.label }}</option>
     </datalist>
+
+    <PreviewPane ref="previewRef" :open="previewOpen" :has-draft="hasDraft" @close="previewOpen = false" />
+    <RevisionsPanel :open="historyOpen" revision-key="appearance" title="সাইট কাস্টমাইজের আগের ভার্সন" draft-flow @close="historyOpen = false" @restored="afterRestore" />
   </div>
 </template>
 
@@ -352,7 +391,12 @@ import { onBeforeRouteLeave } from 'vue-router';
 import {
   Save, ExternalLink, Trash2, Plus, X, ChevronUp, ChevronDown, ChevronLeft,
   BadgeCheck, Megaphone, PanelTop, PanelBottom, Contact, Search, FileText, Ruler,
+  History, Eye, Send, GripVertical,
 } from 'lucide-vue-next';
+import PreviewPane from '../../components/admin/ui/PreviewPane.vue';
+import RevisionsPanel from '../../components/admin/ui/RevisionsPanel.vue';
+import ScheduleFields from '../../components/admin/ui/ScheduleFields.vue';
+import { useDragSort, moveInArray } from '../../composables/useDragSort';
 import api from '../../api';
 import { useToastStore } from '../../stores/toast';
 import { useSiteStore } from '../../stores/site';
@@ -467,15 +511,42 @@ const normalize = (data) => {
   return c;
 };
 
+const hasDraft = ref(false);
 const load = async () => {
   const res = await api.get('/admin/appearance');
   cfg.value = normalize(res.data.data);
+  hasDraft.value = !!res.data.has_draft;
   saved.value = snapshot();
 };
 
 const moveIn = (list, i, d) => {
   const [item] = list.splice(i, 1);
   list.splice(i + d, 0, item);
+};
+const menuDrag = useDragSort((from, to) => moveInArray(cfg.value.header.menu, from, to));
+
+// ---- preview + history ---------------------------------------------------
+const previewOpen = ref(false);
+const previewRef = ref(null);
+const historyOpen = ref(false);
+const openPreview = async () => {
+  // unsaved edits go into the draft first, so the preview shows them
+  if (dirty.value && !(await save('draft'))) return;
+  previewOpen.value = true;
+};
+const discardDraft = async () => {
+  if (!window.confirm('অপ্রকাশিত ড্রাফট মুছে ফেলবেন? সাইটে এখন যা আছে সেটাই থাকবে।')) return;
+  const res = await api.post('/admin/appearance/discard-draft');
+  cfg.value = normalize(res.data.data);
+  hasDraft.value = false;
+  saved.value = snapshot();
+  previewRef.value?.reload();
+  toast.success('ড্রাফট বাতিল হয়েছে');
+};
+const afterRestore = async () => {
+  await load();
+  previewOpen.value = true;
+  previewRef.value?.reload();
 };
 const toggleMega = (item) => {
   if (item.mega?.length) {
@@ -515,21 +586,30 @@ const payload = () => {
   return c;
 };
 
-const save = async () => {
+/** mode 'draft' = only the preview sees it; 'publish' = live for every visitor. Returns true on success. */
+const save = async (mode = 'publish') => {
   saving.value = true;
   errorList.value = [];
   try {
-    const res = await api.put('/admin/appearance', payload());
+    const res = await api.put('/admin/appearance', { ...payload(), mode });
     cfg.value = normalize(res.data.data);
+    hasDraft.value = !!res.data.has_draft;
     saved.value = snapshot();
-    window.__SITE__ = res.data.data;   // page titles
-    siteStore.config = res.data.data;  // storefront chrome inside this SPA
-    toast.success('সাইট আপডেট হয়েছে — ওয়েবসাইটে এখনই দেখা যাবে');
+    if (mode === 'publish') {
+      window.__SITE__ = res.data.data;   // page titles
+      siteStore.config = res.data.data;  // storefront chrome inside this SPA
+      toast.success('সাইটে প্রকাশ হয়েছে — ক্রেতারা এখনই দেখবে');
+    } else {
+      toast.success('ড্রাফট সেভ হয়েছে — প্রিভিউতে দেখুন, তারপর প্রকাশ করুন');
+    }
+    previewRef.value?.reload();
+    return true;
   } catch (err) {
     const errors = err.response?.data?.errors;
     errorList.value = errors ? [...new Set(Object.values(errors).flat())] : ['সংরক্ষণ করা যায়নি, আবার চেষ্টা করুন।'];
     toast.error('কিছু তথ্য ঠিক করতে হবে');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    return false;
   } finally {
     saving.value = false;
   }
@@ -569,7 +649,7 @@ const loadSuggestions = async () => {
 const beforeUnload = (e) => { if (dirty.value) { e.preventDefault(); e.returnValue = ''; } };
 onBeforeRouteLeave(() => (dirty.value ? window.confirm('পরিবর্তন সংরক্ষণ করা হয়নি। তবুও পেজ ছাড়বেন?') : true));
 const onKey = (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (dirty.value) save(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (dirty.value) save('draft'); }
 };
 
 onMounted(() => {

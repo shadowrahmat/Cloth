@@ -2,17 +2,14 @@
 
 namespace App\Http\Controllers\Api\V1\Public;
 
-use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\ShippingMethod;
 use App\Services\CartService;
 use App\Services\CheckoutService;
-use App\Services\StoreMailer;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class CheckoutController extends Controller
 {
@@ -24,7 +21,6 @@ class CheckoutController extends Controller
     public function getShippingMethods(): JsonResponse
     {
         $methods = ShippingMethod::where('is_active', true)->orderBy('rate')->get();
-
         return response()->json([
             'success' => true,
             'data' => $methods,
@@ -57,8 +53,8 @@ class CheckoutController extends Controller
             $order = $this->checkoutService->processCheckout($cart, $request->all(), $userId);
 
             // Confirmation to the buyer and a heads-up to the shop, sent after the response.
-            StoreMailer::afterResponse('order_placed', $order->id);
-            StoreMailer::afterResponse('admin_new_order', $order->id);
+            \App\Services\StoreMailer::afterResponse('order_placed', $order->id);
+            \App\Services\StoreMailer::afterResponse('admin_new_order', $order->id);
 
             return response()->json([
                 'success' => true,
@@ -72,22 +68,11 @@ class CheckoutController extends Controller
                     'order_status' => $order->order_status,
                 ],
             ], 201);
-        } catch (BusinessException $e) {
+        } catch (Exception $e) {
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
             ], 422);
-        } catch (Exception $e) {
-            Log::error('Checkout processing error: '.$e->getMessage(), [
-                'exception' => $e,
-                'cart_id' => $cart->id ?? null,
-                'user_id' => $userId,
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Unable to complete checkout at this time. Please try again.',
-            ], 500);
         }
     }
 
@@ -103,7 +88,7 @@ class CheckoutController extends Controller
             ->where('customer_email', trim($request->email))
             ->first();
 
-        if (! $order) {
+        if (!$order) {
             return response()->json([
                 'success' => false,
                 'message' => 'No order found matching these details.',
@@ -112,7 +97,33 @@ class CheckoutController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $order,
+            'data' => [
+                'order_number' => $order->order_number,
+                'order_status' => $order->order_status,
+                'payment_status' => $order->payment_status,
+                'payment_method' => $order->payment_method,
+                'shipping_method' => $order->shipping_method,
+                'tracking_number' => $order->tracking_number,
+                'customer_name' => $order->customer_name,
+                'subtotal' => (float) $order->subtotal,
+                'discount_amount' => (float) $order->discount_amount,
+                'shipping_amount' => (float) $order->shipping_amount,
+                'tax_amount' => (float) $order->tax_amount,
+                'total' => (float) $order->total,
+                'created_at' => $order->created_at,
+                'updated_at' => $order->updated_at,
+                'items' => $order->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'product_name' => $item->product_name,
+                    'sku' => $item->sku,
+                    'color' => $item->color,
+                    'size' => $item->size,
+                    'quantity' => (int) $item->quantity,
+                    'price' => (float) $item->price,
+                    'subtotal' => (float) $item->subtotal,
+                    'image' => $item->image,
+                ])->values(),
+            ],
         ]);
     }
 }

@@ -69,9 +69,25 @@ class HomepageBuilderController extends Controller
             'content' => 'nullable|array',
             'display_order' => 'nullable|integer',
             'is_active' => 'nullable|boolean',
-        ]);
+            'starts_at' => 'nullable|date',
+            'ends_at' => 'nullable|date|after:starts_at',
+            'draft' => 'nullable|boolean',
+        ], ['ends_at.after' => 'শেষের সময় শুরুর সময়ের পরে হতে হবে।']);
 
-        $section->update($validated);
+        foreach (['starts_at', 'ends_at'] as $f) {
+            if (array_key_exists($f, $validated)) {
+                $validated[$f] = \App\Support\Schedule::parse($validated[$f])?->toIso8601String();
+            }
+        }
+
+        if ($request->boolean('draft')) {
+            // keep it unpublished: the live site is unchanged until "প্রকাশ করুন"
+            $draft = array_intersect_key($validated, array_flip(['content', 'is_active', 'starts_at', 'ends_at']));
+            $section->update(['draft' => array_merge((array) $section->draft, $draft)]);
+        } else {
+            unset($validated['draft']);
+            $section->update($validated);
+        }
 
         ActivityLog::create([
             'user_id' => $request->user()?->id,
@@ -88,6 +104,53 @@ class HomepageBuilderController extends Controller
             'message' => 'Homepage section updated',
             'data' => $section,
         ]);
+    }
+
+    /** Make every draft live and keep a version of the result. */
+    public function publish(Request $request): JsonResponse
+    {
+        if (! \App\Models\ContentRevision::where('key', 'homepage')->exists()) {
+            \App\Models\ContentRevision::record('homepage', self::snapshotAll(), null, 'শুরুর অবস্থা');
+        }
+
+        $changed = HomepageSection::whereNotNull('draft')->get();
+        foreach ($changed as $section) {
+            $section->withDraftApplied();
+            $section->draft = null;
+            $section->save();
+        }
+
+        \App\Models\ContentRevision::record('homepage', self::snapshotAll(), $request->user()?->id, 'প্রকাশ: ' . $changed->count() . 'টি সেকশন');
+
+        ActivityLog::create([
+            'user_id' => $request->user()?->id,
+            'action' => 'publish_homepage',
+            'model_type' => HomepageSection::class,
+            'description' => "Published homepage changes ({$changed->count()} sections)",
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        return response()->json(['success' => true, 'published' => $changed->count(), 'data' => HomepageSection::orderBy('display_order')->get()]);
+    }
+
+    /** Throw away every unpublished draft. */
+    public function discard(): JsonResponse
+    {
+        $n = HomepageSection::whereNotNull('draft')->update(['draft' => null]);
+
+        return response()->json(['success' => true, 'discarded' => $n, 'data' => HomepageSection::orderBy('display_order')->get()]);
+    }
+
+    /** Short-lived token for the preview frame (shows drafts on the real storefront). */
+    public function previewToken(Request $request): JsonResponse
+    {
+        return response()->json(['success' => true, 'token' => \App\Support\Preview::issue((int) $request->user()->id)]);
+    }
+
+    public static function snapshotAll(): array
+    {
+        return HomepageSection::orderBy('display_order')->get()->map->snapshot()->values()->all();
     }
 
     public function reorder(Request $request): JsonResponse

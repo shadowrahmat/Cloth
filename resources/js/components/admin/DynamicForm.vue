@@ -1,179 +1,150 @@
 <template>
-  <form @submit.prevent="$emit('submit', formData)" class="space-y-6">
-    <div class="grid grid-cols-12 gap-6">
-      <div
-        v-for="field in fields"
-        :key="field.name"
-        :class="`col-span-12 sm:col-span-${field.colSpan || 12}`"
-      >
-        <label class="block text-xs uppercase tracking-wider font-semibold text-[#111111] mb-2">
-          {{ field.label }}
-          <span v-if="field.required" class="text-rose-500">*</span>
+  <form :id="formId" class="grid grid-cols-12 gap-x-4 gap-y-4" @submit.prevent="submit">
+    <div v-for="field in fields" :key="field.name" :class="['col-span-12', SPAN[field.colSpan] || '']">
+      <!-- On/off switch -->
+      <label v-if="field.type === 'boolean'" class="flex items-start justify-between gap-3 rounded-lg border border-admin-border px-3 py-2.5 cursor-pointer select-none h-full">
+        <span>
+          <span class="block text-[13px] font-medium text-admin-text">{{ field.label }}</span>
+          <span v-if="field.help" class="block text-[11.5px] text-admin-muted">{{ field.help }}</span>
+        </span>
+        <input v-model="formData[field.name]" type="checkbox" class="mt-0.5 w-4 h-4 accent-admin-sidebar shrink-0" />
+      </label>
+
+      <template v-else>
+        <label class="adm-label" :for="`df-${field.name}`">
+          {{ field.label }} <span v-if="field.required" class="text-rose-600">*</span>
         </label>
 
-        <!-- Text / Email / URL Input -->
         <input
           v-if="['text', 'email', 'url', 'slug'].includes(field.type)"
-          :type="field.type === 'email' ? 'email' : (field.type === 'url' ? 'url' : 'text')"
-          v-model="formData[field.name]"
+          :id="`df-${field.name}`"
+          v-model.trim="formData[field.name]"
+          :type="field.type === 'email' ? 'email' : field.type === 'url' ? 'url' : 'text'"
           :required="field.required"
           :placeholder="field.placeholder || ''"
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
+          :class="['adm-input', field.type === 'slug' || field.type === 'url' ? 'font-mono text-[12.5px]' : '', errors[field.name] ? 'is-invalid' : '']"
+          @input="field.type === 'slug' && (slugTouched[field.name] = true)"
         />
 
-        <!-- Number Input -->
         <input
           v-else-if="field.type === 'number'"
+          :id="`df-${field.name}`"
+          v-model.number="formData[field.name]"
           type="number"
           step="any"
-          v-model.number="formData[field.name]"
+          :min="field.min"
           :required="field.required"
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
+          :placeholder="field.placeholder || ''"
+          :class="['adm-input', errors[field.name] ? 'is-invalid' : '']"
         />
 
-        <!-- Date / Datetime Input -->
         <input
           v-else-if="['date', 'datetime'].includes(field.type)"
+          :id="`df-${field.name}`"
+          v-model="formData[field.name]"
           :type="field.type === 'datetime' ? 'datetime-local' : 'date'"
-          v-model="formData[field.name]"
           :required="field.required"
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
+          class="adm-input"
         />
 
-        <!-- Textarea -->
         <textarea
-          v-else-if="field.type === 'textarea'"
-          rows="3"
+          v-else-if="['textarea', 'longtext'].includes(field.type)"
+          :id="`df-${field.name}`"
           v-model="formData[field.name]"
+          :rows="field.type === 'longtext' ? 8 : 3"
           :required="field.required"
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
+          :placeholder="field.placeholder || ''"
+          :class="['adm-input', errors[field.name] ? 'is-invalid' : '']"
         />
 
-        <!-- Longtext / Content -->
-        <textarea
-          v-else-if="field.type === 'longtext'"
-          rows="8"
-          v-model="formData[field.name]"
-          :required="field.required"
-          placeholder="Enter text, markdown, or editorial layout..."
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] font-mono focus:outline-none focus:border-[#111111]"
-        />
+        <!-- Star rating -->
+        <div v-else-if="field.type === 'rating'" class="flex items-center gap-1" role="radiogroup" :aria-label="field.label">
+          <button v-for="n in 5" :key="n" type="button" role="radio" :aria-checked="formData[field.name] === n" :title="`${n} তারা`" class="p-0.5 text-amber-500" @click="formData[field.name] = n">
+            <Star :size="24" :fill="n <= (formData[field.name] || 0) ? 'currentColor' : 'none'" :class="n <= (formData[field.name] || 0) ? '' : 'text-slate-300'" />
+          </button>
+        </div>
 
-        <!-- Select Dropdown -->
-        <select
-          v-else-if="field.type === 'select'"
-          v-model="formData[field.name]"
-          :required="field.required"
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
-        >
-          <option :value="null">-- Select {{ field.label }} --</option>
-          <option
-            v-for="opt in field.options"
-            :key="opt.value !== undefined ? opt.value : opt"
-            :value="opt.value !== undefined ? opt.value : opt"
-          >
-            {{ opt.label || opt }}
-          </option>
+        <select v-else-if="field.type === 'select'" :id="`df-${field.name}`" v-model="formData[field.name]" :required="field.required" class="adm-input">
+          <option :value="null">— বাছাই করুন —</option>
+          <option v-for="opt in field.options" :key="opt.value ?? opt" :value="opt.value ?? opt">{{ opt.label ?? opt }}</option>
         </select>
 
-        <!-- Relation Dropdown -->
-        <select
-          v-else-if="field.type === 'relation'"
-          v-model="formData[field.name]"
-          class="w-full px-4 py-2.5 bg-white border border-[#D8CCBC] text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
-        >
-          <option :value="null">-- None (Top Level) --</option>
-          <option
-            v-for="opt in relationOptions[field.name] || []"
-            :key="opt[field.valueKey || 'id']"
-            :value="opt[field.valueKey || 'id']"
-          >
-            {{ opt[field.labelKey || 'name'] }}
-          </option>
+        <select v-else-if="field.type === 'relation'" :id="`df-${field.name}`" v-model="formData[field.name]" class="adm-input">
+          <option :value="null">— নেই —</option>
+          <option v-for="opt in relationOptions[field.name] || []" :key="opt[field.valueKey || 'id']" :value="opt[field.valueKey || 'id']">{{ opt[field.labelKey || 'name'] }}</option>
         </select>
 
-        <!-- Media Picker -->
-        <MediaPicker
-          v-else-if="field.type === 'media'"
-          v-model="formData[field.name]"
-        />
+        <MediaPicker v-else-if="field.type === 'media'" v-model="formData[field.name]" />
 
-        <!-- Boolean Checkbox Switch -->
-        <label v-else-if="field.type === 'boolean'" class="flex items-center gap-3 cursor-pointer pt-2">
-          <input
-            type="checkbox"
-            v-model="formData[field.name]"
-            class="w-4 h-4 text-[#111111] rounded border-[#D8CCBC] focus:ring-black"
-          />
-          <span class="text-xs text-[#111111]">{{ field.label }}</span>
-        </label>
-      </div>
-    </div>
-
-    <!-- Actions -->
-    <div class="flex items-center justify-end gap-3 pt-6 border-t border-[#D8CCBC]/40">
-      <button
-        type="button"
-        @click="$emit('cancel')"
-        class="px-6 py-2.5 border border-[#D8CCBC] text-xs uppercase tracking-wider font-medium text-[#111111] hover:bg-[#F7F5F0] transition-colors"
-      >
-        Cancel
-      </button>
-      <button
-        type="submit"
-        :disabled="loading"
-        class="px-8 py-2.5 bg-[#111111] hover:bg-black text-white text-xs uppercase tracking-[0.15em] font-semibold transition-colors disabled:opacity-50"
-      >
-        {{ loading ? 'Saving...' : 'Save Record' }}
-      </button>
+        <p v-if="errors[field.name]" class="adm-error">{{ errors[field.name] }}</p>
+        <p v-else-if="field.help" class="adm-help">{{ field.help }}</p>
+      </template>
     </div>
   </form>
 </template>
 
 <script setup>
-import { ref, reactive, watch, onMounted } from 'vue';
+/**
+ * Form built from a field list (admin-resources.js). Used inside the side
+ * panel of the generic list pages; the panel's footer submits it via `formId`.
+ */
+import { reactive, watch, onMounted } from 'vue';
+import { Star } from 'lucide-vue-next';
 import api from '../../api';
 import MediaPicker from './MediaPicker.vue';
 
 const props = defineProps({
   fields: { type: Array, required: true },
   initialData: { type: Object, default: () => ({}) },
-  loading: { type: Boolean, default: false },
+  errors: { type: Object, default: () => ({}) },
+  formId: { type: String, default: 'dynamic-form' },
 });
+const emit = defineEmits(['submit']);
 
-const emit = defineEmits(['submit', 'cancel']);
+// Tailwind needs literal class names
+const SPAN = { 3: 'sm:col-span-3', 4: 'sm:col-span-4', 6: 'sm:col-span-6', 8: 'sm:col-span-8', 12: '' };
 
 const formData = reactive({});
 const relationOptions = reactive({});
+const slugTouched = reactive({});
 
-// Populate default/initial values
-const initForm = () => {
-  props.fields.forEach(f => {
-    if (props.initialData && props.initialData[f.name] !== undefined) {
-      formData[f.name] = props.initialData[f.name];
-    } else if (f.defaultValue !== undefined) {
-      formData[f.name] = f.defaultValue;
-    } else if (f.type === 'boolean') {
-      formData[f.name] = false;
-    } else {
-      formData[f.name] = null;
-    }
-  });
-};
+const slugify = (s = '') => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-').replace(/^-|-$/g, '');
 
-watch(() => props.initialData, () => initForm(), { deep: true });
+function initForm() {
+  for (const f of props.fields) {
+    const v = props.initialData?.[f.name];
+    if (v !== undefined && v !== null) formData[f.name] = f.type === 'boolean' ? !!v : f.type === 'datetime' && v ? String(v).slice(0, 16) : f.type === 'date' && v ? String(v).slice(0, 10) : v;
+    else formData[f.name] = f.defaultValue !== undefined ? f.defaultValue : f.type === 'boolean' ? false : null;
+    if (f.type === 'slug') slugTouched[f.name] = !!props.initialData?.[f.name];
+  }
+}
+watch(() => props.initialData, initForm, { deep: true });
+
+// New records: fill the link from the name until the admin types one.
+watch(formData, () => {
+  for (const f of props.fields) {
+    if (f.type === 'slug' && f.source && !slugTouched[f.name]) formData[f.name] = slugify(formData[f.source]);
+  }
+}, { deep: true });
+
+function submit() {
+  const data = { ...formData };
+  for (const f of props.fields) {
+    // Bangla names give an empty link — let the server reject or the admin fill it
+    if (f.type === 'slug' && !data[f.name]) data[f.name] = f.source && data[f.source] ? slugify(data[f.source]) || `item-${Date.now().toString(36)}` : null;
+    if (f.type === 'number' && data[f.name] === '') data[f.name] = null;
+  }
+  emit('submit', data);
+}
 
 onMounted(async () => {
   initForm();
-
-  // Load relation dropdown data
   for (const f of props.fields) {
     if (f.type === 'relation' && f.endpoint) {
       try {
-        const res = await api.get(f.endpoint);
-        relationOptions[f.name] = res.data.data || [];
-      } catch (err) {
-        console.error('Failed to load relation options for ' + f.name, err);
+        relationOptions[f.name] = (await api.get(f.endpoint)).data.data || [];
+      } catch {
+        relationOptions[f.name] = [];
       }
     }
   }

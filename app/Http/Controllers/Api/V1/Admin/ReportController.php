@@ -5,109 +5,153 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\Product;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Sales figures for a cash-on-delivery shop.
+ *
+ * Cancelled and refunded orders never count as sales. "Collected" is money
+ * actually received (payment_status = paid); the rest of the live orders is
+ * still to be collected by the courier.
+ */
 class ReportController extends Controller
 {
+    private const DEAD = ['cancelled', 'refunded'];
+
     public function index(Request $request): JsonResponse
     {
-        $startDate = $request->query('start_date', Carbon::now()->subDays(30)->toDateString());
-        $endDate = $request->query('end_date', Carbon::now()->toDateString());
+        [$start, $end] = $this->range($request);
+        $inRange = fn () => Order::whereDate('created_at', '>=', $start)->whereDate('created_at', '<=', $end);
+        $live = fn () => $inRange()->whereNotIn('order_status', self::DEAD);
 
-        $ordersQuery = Order::whereDate('created_at', '>=', $startDate)
-            ->whereDate('created_at', '<=', $endDate);
+        $orderValue = (float) $live()->sum('total');
+        $collected = (float) $live()->where('payment_status', 'paid')->sum('total');
+        $liveOrders = $live()->count();
 
-        $grossSales = (float) (clone $ordersQuery)->sum('total');
-        $netSales = (float) (clone $ordersQuery)->where('payment_status', 'paid')->sum('total');
-        $totalDiscounts = (float) (clone $ordersQuery)->sum('discount_amount');
-        $shippingRevenue = (float) (clone $ordersQuery)->sum('shipping_amount');
-        $taxCollected = (float) (clone $ordersQuery)->sum('tax_amount');
-        $totalOrders = (clone $ordersQuery)->count();
-        $paidOrders = (clone $ordersQuery)->where('payment_status', 'paid')->count();
-        $refundedAmount = (float) (clone $ordersQuery)->where('payment_status', 'refunded')->sum('total');
+        $unitsSold = (int) OrderItem::whereHas('order', fn ($q) => $q
+            ->whereDate('created_at', '>=', $start)->whereDate('created_at', '<=', $end)
+            ->whereNotIn('order_status', self::DEAD))->sum('quantity');
 
-        $averageOrderValue = $paidOrders > 0 ? round($netSales / $paidOrders, 2) : 0;
-        $totalUnitsSold = (int) OrderItem::whereHas('order', function ($q) use ($startDate, $endDate) {
-            $q->whereDate('created_at', '>=', $startDate)->whereDate('created_at', '<=', $endDate);
-        })->sum('quantity');
-
-        // Payment method breakdown
-        $paymentMethods = (clone $ordersQuery)
+        $paymentMethods = $live()
             ->select('payment_method', DB::raw('count(*) as count'), DB::raw('sum(total) as total'))
-            ->groupBy('payment_method')
-            ->get();
+            ->groupBy('payment_method')->get();
 
-        // Order status breakdown
-        $orderStatuses = (clone $ordersQuery)
-            ->select('order_status', DB::raw('count(*) as count'))
-            ->groupBy('order_status')
-            ->get();
+        $orderStatuses = $inRange()
+            ->select('order_status', DB::raw('count(*) as count'), DB::raw('sum(total) as total'))
+            ->groupBy('order_status')->get();
 
         return response()->json([
             'success' => true,
             'data' => [
+                'range' => ['start' => $start, 'end' => $end],
                 'metrics' => [
-                    'gross_sales' => $grossSales,
-                    'net_sales' => $netSales,
-                    'total_discounts' => $totalDiscounts,
-                    'shipping_revenue' => $shippingRevenue,
-                    'tax_collected' => $taxCollected,
-                    'refunded_amount' => $refundedAmount,
-                    'total_orders' => $totalOrders,
-                    'total_units_sold' => $totalUnitsSold,
-                    'average_order_value' => $averageOrderValue,
+                    'gross_sales' => $orderValue,                 // order value, cancelled excluded
+                    'net_sales' => $collected,                    // money received
+                    'pending_collection' => max(0, $orderValue - $collected),
+                    'total_discounts' => (float) $live()->sum('discount_amount'),
+                    'shipping_revenue' => (float) $live()->sum('shipping_amount'),
+                    'tax_collected' => (float) $live()->sum('tax_amount'),
+                    'refunded_amount' => (float) $inRange()->whereIn('order_status', self::DEAD)->sum('total'),
+                    'cancelled_orders' => $inRange()->whereIn('order_status', self::DEAD)->count(),
+                    'total_orders' => $liveOrders,
+                    'total_units_sold' => $unitsSold,
+                    'average_order_value' => $liveOrders > 0 ? round($orderValue / $liveOrders, 2) : 0,
                 ],
+                'timeline' => $this->timeline($start, $end),
+                'top_products' => $this->topProducts($start, $end),
+                'top_categories' => $this->topCategories($start, $end),
                 'payment_methods' => $paymentMethods,
                 'order_statuses' => $orderStatuses,
             ],
         ]);
     }
 
+    /** Kept for older screens: last N days' timeline and top categories. */
     public function sales(Request $request): JsonResponse
     {
-        $days = (int) $request->query('days', 30);
-        $timeline = [];
+        $days = max(1, min(366, (int) $request->query('days', 30)));
+        $start = Carbon::today()->subDays($days - 1)->toDateString();
+        $end = Carbon::today()->toDateString();
 
-        for ($i = $days - 1; $i >= 0; $i--) {
-            $date = Carbon::today()->subDays($i);
-            $dateStr = $date->toDateString();
-            $label = $date->format('M d');
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'timeline' => $this->timeline($start, $end),
+                'top_categories' => $this->topCategories($start, $end),
+            ],
+        ]);
+    }
 
-            $daySales = (float) Order::whereDate('created_at', $dateStr)
-                ->where('payment_status', 'paid')
-                ->sum('total');
+    /** start/end from the query (YYYY-MM-DD), default the last 30 days, at most a year. */
+    private function range(Request $request): array
+    {
+        $end = Carbon::parse($request->query('end_date', Carbon::today()->toDateString()))->startOfDay();
+        $start = Carbon::parse($request->query('start_date', $end->copy()->subDays(29)->toDateString()))->startOfDay();
+        if ($start->gt($end)) {
+            [$start, $end] = [$end, $start];
+        }
+        if ($start->diffInDays($end) > 366) {
+            $start = $end->copy()->subDays(366);
+        }
 
-            $dayOrders = Order::whereDate('created_at', $dateStr)->count();
+        return [$start->toDateString(), $end->toDateString()];
+    }
 
-            $timeline[] = [
-                'date' => $label,
-                'sales' => $daySales,
-                'orders' => $dayOrders,
+    /** One row per day: order value (cancelled excluded) and order count, from a single grouped query. */
+    private function timeline(string $start, string $end): array
+    {
+        $rows = Order::whereDate('created_at', '>=', $start)->whereDate('created_at', '<=', $end)
+            ->whereNotIn('order_status', self::DEAD)
+            ->selectRaw('DATE(created_at) as day, SUM(total) as sales, COUNT(*) as orders')
+            ->groupByRaw('DATE(created_at)')
+            ->get()->keyBy(fn ($r) => (string) $r->day);
+
+        $out = [];
+        foreach (CarbonPeriod::create($start, $end) as $date) {
+            $row = $rows->get($date->toDateString());
+            $out[] = [
+                'date' => $date->format('M d'),
+                'day' => $date->toDateString(),
+                'sales' => (float) ($row->sales ?? 0),
+                'orders' => (int) ($row->orders ?? 0),
             ];
         }
 
-        // Top 5 selling categories
-        $topCategories = DB::table('categories')
+        return $out;
+    }
+
+    private function topProducts(string $start, string $end)
+    {
+        return DB::table('order_items')
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->whereNull('orders.deleted_at')
+            ->whereDate('orders.created_at', '>=', $start)->whereDate('orders.created_at', '<=', $end)
+            ->whereNotIn('orders.order_status', self::DEAD)
+            ->select('order_items.product_id', DB::raw('MAX(order_items.product_name) as name'),
+                DB::raw('SUM(order_items.quantity) as units_sold'), DB::raw('SUM(order_items.subtotal) as revenue'))
+            ->groupBy('order_items.product_id')
+            ->orderByDesc('units_sold')
+            ->take(8)
+            ->get();
+    }
+
+    private function topCategories(string $start, string $end)
+    {
+        return DB::table('categories')
             ->join('products', 'categories.id', '=', 'products.category_id')
             ->join('order_items', 'products.id', '=', 'order_items.product_id')
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
-            ->where('orders.payment_status', 'paid')
+            ->whereNull('orders.deleted_at')
+            ->whereDate('orders.created_at', '>=', $start)->whereDate('orders.created_at', '<=', $end)
+            ->whereNotIn('orders.order_status', self::DEAD)
             ->select('categories.name', DB::raw('sum(order_items.quantity) as units_sold'), DB::raw('sum(order_items.subtotal) as revenue'))
             ->groupBy('categories.id', 'categories.name')
             ->orderByDesc('revenue')
             ->take(5)
             ->get();
-
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'timeline' => $timeline,
-                'top_categories' => $topCategories,
-            ],
-        ]);
     }
 }

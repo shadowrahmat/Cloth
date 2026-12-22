@@ -1,7 +1,8 @@
 <template>
   <div class="space-y-2">
     <TransitionGroup name="list" tag="div" class="space-y-2">
-      <div v-for="(link, i) in modelValue" :key="link._k || (link._k = uid())" class="flex items-center gap-2">
+      <div v-for="(link, i) in modelValue" :key="link._k || (link._k = uid())" v-bind="drag.item(i)" :class="['flex items-center gap-2 rounded-lg transition-opacity', drag.classes(i)]">
+        <span data-drag-handle class="hidden sm:flex text-[#B4BCB8] cursor-grab active:cursor-grabbing" title="টেনে ক্রম বদলান"><GripVertical class="w-3.5 h-3.5" /></span>
         <div class="flex flex-col -my-1">
           <button type="button" :disabled="i === 0" @click="move(i, -1)" class="p-0.5 text-[#9AA39F] hover:text-[#171C1A] disabled:opacity-30" title="উপরে নিন"><ChevronUp class="w-3.5 h-3.5" /></button>
           <button type="button" :disabled="i === modelValue.length - 1" @click="move(i, 1)" class="p-0.5 text-[#9AA39F] hover:text-[#171C1A] disabled:opacity-30" title="নিচে নিন"><ChevronDown class="w-3.5 h-3.5" /></button>
@@ -23,7 +24,8 @@
 </template>
 
 <script setup>
-import { ChevronUp, ChevronDown, Trash2, Plus } from 'lucide-vue-next';
+import { ChevronUp, ChevronDown, Trash2, Plus, GripVertical } from 'lucide-vue-next';
+import { useDragSort, moveInArray } from '../../composables/useDragSort';
 
 const props = defineProps({
   modelValue: { type: Array, required: true },
@@ -43,6 +45,7 @@ const move = (i, d) => {
   const [item] = props.modelValue.splice(i, 1);
   props.modelValue.splice(i + d, 0, item);
 };
+const drag = useDragSort((from, to) => moveInArray(props.modelValue, from, to));
 </script>
 
 <style scoped>

@@ -1,5 +1,5 @@
 <template>
-  <div class="py-12 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+  <div class="py-12 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     <header class="text-center max-w-xl mx-auto mb-10 sm:mb-14 space-y-3" v-reveal>
       <p class="text-[11px] tracking-normal text-[#A89B8A] font-medium">গ্রাহক সহায়তা</p>
       <h1 class="font-serif text-3xl sm:text-5xl text-[#111111]">যোগাযোগ করুন</h1>

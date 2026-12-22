@@ -179,7 +179,7 @@ const collapsed = computed(() => ui.sidebarCollapsed && !props.mobileOpen);
 
 const visibleGroups = computed(() =>
   navGroups
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || authStore.hasPermission(i.permission)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.sidebar !== false && (!i.permission || authStore.hasPermission(i.permission))) }))
     .filter((g) => g.items.length),
 );
 

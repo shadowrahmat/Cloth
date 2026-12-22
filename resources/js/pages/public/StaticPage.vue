@@ -4,9 +4,7 @@
       <h1 class="font-serif text-3xl sm:text-4xl text-[#111111]">{{ page.title }}</h1>
     </div>
 
-    <div class="prose prose-sm max-w-none text-[#111111]/80 font-light leading-relaxed whitespace-pre-line">
-      {{ page.content }}
-    </div>
+    <ContentBlocks :blocks="page.blocks || []" class="max-w-3xl" />
   </div>
 
   <div v-else-if="loading" class="py-24 text-center text-xs text-[#A89B8A]">
@@ -18,6 +16,7 @@
 import { ref, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
+import ContentBlocks from '../../components/content/ContentBlocks.vue';
 
 const route = useRoute();
 const page = ref(null);

@@ -62,6 +62,29 @@
         </div>
       </div>
 
+      <!-- Language: Bangla / English -->
+      <div
+        class="flex items-center h-9 p-0.5 rounded-lg border border-admin-border bg-admin-bg text-[11.5px] font-semibold"
+        role="group"
+        aria-label="ভাষা / Language"
+        data-no-translate
+      >
+        <button
+          v-for="l in LANGS"
+          :key="l.code"
+          type="button"
+          @click="setAdminLang(l.code)"
+          :aria-pressed="adminLang === l.code"
+          :title="l.title"
+          :class="[
+            'h-full px-2.5 rounded-md transition-colors',
+            adminLang === l.code ? 'bg-white text-admin-sidebar shadow-sm' : 'text-admin-muted hover:text-admin-text',
+          ]"
+        >
+          {{ l.label }}
+        </button>
+      </div>
+
       <!-- Notifications -->
       <div class="relative" ref="bellRef">
         <button
@@ -148,6 +171,12 @@ import { Menu, Search, Plus, Bell, ChevronRight, ChevronDown, ExternalLink, User
 import { useAuthStore } from '../../stores/auth';
 import { useAdminUiStore } from '../../stores/adminUi';
 import { findNavItem, quickCreate, bnNumber } from '../../admin-nav';
+import { adminLang, setAdminLang } from '../../admin-i18n/state';
+
+const LANGS = [
+  { code: 'bn', label: 'বাংলা', title: 'বাংলায় দেখুন' },
+  { code: 'en', label: 'EN', title: 'View in English' },
+];
 
 const props = defineProps({
   title: { type: String, default: '' },

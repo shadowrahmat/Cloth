@@ -13,7 +13,12 @@ class RoleController extends Controller
 {
     public function index(): JsonResponse
     {
-        $roles = Role::with('permissions')->get();
+        // People with a role: either the account's main role (users.role) or an extra role (role_user).
+        $roles = Role::with('permissions')->get()->each(function (Role $role) {
+            $role->users_count = \App\Models\User::where('role', $role->slug)
+                ->orWhereHas('roles', fn ($q) => $q->whereKey($role->id))
+                ->count();
+        });
         $allPermissions = Permission::all()->groupBy('module');
 
         return response()->json([
