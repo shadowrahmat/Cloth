@@ -28,6 +28,40 @@ class PublicController extends Controller
         ]);
     }
 
+    /** Lean homepage payload for Blade SSR embed on `/` (skips unused legacy queries). */
+    public function homepageLitePayload(): array
+    {
+        $build = function (): array {
+            $preview = \App\Support\Preview::active();
+            $sections = HomepageSection::orderBy('display_order')
+                ->get()
+                ->map(fn (HomepageSection $s) => $preview ? $s->withDraftApplied() : $s)
+                ->filter(fn (HomepageSection $s) => $preview ? $s->is_active : $s->isLive())
+                ->values()
+                ->each(function (HomepageSection $section) use ($preview) {
+                    if ($section->type === 'hero' && ! $preview && is_array($section->content['slides'] ?? null)) {
+                        $content = $section->content;
+                        $live = array_values(array_filter($content['slides'], fn ($sl) => \App\Support\Schedule::isLive($sl['starts_at'] ?? null, $sl['ends_at'] ?? null)));
+                        $section->setAttribute('hidden_by_schedule', $content['slides'] && ! $live);
+                        $content['slides'] = $live;
+                        $section->content = $content;
+                    }
+                    $section->makeHidden('draft');
+                })
+                ->reject(fn (HomepageSection $s) => (bool) $s->getAttribute('hidden_by_schedule'))
+                ->values();
+
+            return [
+                'sections' => $sections,
+                'home' => app(\App\Support\HomepageData::class)->build($sections),
+            ];
+        };
+
+        return \App\Support\PublicCache::shouldUse()
+            ? \Illuminate\Support\Facades\Cache::remember(\App\Support\PublicCache::HOMEPAGE_LITE_KEY, now()->addMinutes(5), $build)
+            : $build();
+    }
+
     /** Cached homepage payload shared by the API and the initial Blade embed on `/`. */
     public function homepagePayload(): array
     {

@@ -3,8 +3,7 @@
     $initialHome = null;
     if (request()->is('/')) {
         try {
-            $hp = app(\App\Http\Controllers\Api\V1\Public\PublicController::class)->homepagePayload();
-            $initialHome = ['sections' => $hp['sections'] ?? [], 'home' => $hp['home'] ?? []];
+            $initialHome = app(\App\Http\Controllers\Api\V1\Public\PublicController::class)->homepageLitePayload();
         } catch (\Throwable $e) {
             $initialHome = null;
         }
@@ -24,8 +23,11 @@
     <meta property="og:description" content="{{ $site['seo']['description'] }}">
     <meta name="theme-color" content="#F7F5F0">
     <link rel="icon" href="{{ $site['branding']['favicon'] ?: '/images/logo-transparent.png' }}">
+    <link rel="preload" as="image" href="{{ $site['branding']['logo'] ?: '/images/logo-transparent.png' }}" fetchpriority="high">
 
     <!-- Fonts: Playfair Display + Inter for Latin, Noto Serif Bengali + Hind Siliguri for Bangla -->
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com">
+    <link rel="dns-prefetch" href="https://fonts.gstatic.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">

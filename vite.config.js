@@ -23,7 +23,6 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': path.resolve(import.meta.dirname, 'resources/js'),
-            'vue': 'vue/dist/vue.esm-bundler.js',
         },
     },
     server: {
